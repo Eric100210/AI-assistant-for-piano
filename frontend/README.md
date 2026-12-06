@@ -2,7 +2,8 @@
 
 Web interface for **MusAIc**, the assistant for piano improvisation and composition.
 
-> **Status: connected to the FastAPI backend.** The full flow is functional (upload → analysis → chat). Network calls live in `src/api/client.ts` and go through `/api`, proxied by Vite to `http://localhost:8000`.
+The interface supports audio recordings and manually entered chord progressions.
+Network calls go through `/api`, proxied by Vite to FastAPI on port 8000.
 
 ## Stack
 
@@ -41,15 +42,15 @@ npm run preview    # preview the build
 npm run typecheck  # type checking only
 ```
 
-> `POST /api/chat` requires Ollama to be running (`llama3.2:3b`, `nomic-embed-text`)
-> and the Chroma store to be built (`make ingest`). Without them, audio analysis
-> still works, but the assistant replies with a fallback message.
+The theory chat requires Ollama (`llama3.2:3b` and `nomic-embed-text`) and a Chroma
+index built with `make ingest`. Both analysis modes use the bundled ChordSeqAI model.
 
 ## User flow
 
-1. **Start**: only the hero and the upload area are shown.
-2. **File upload**: an "Analyzing" panel appears, then the **Analysis** (key, chords, suggestion) and **MusAIc Assistant** (chat) panels are revealed.
-3. **Chat**: ask a question (press Enter to send). Responses come from the local RAG via `POST /api/chat`.
+1. Choose **Audio** to upload a recording or **Manual** to search and select a chord sequence.
+2. The **Analysis** panel shows the estimated key and suggested continuations.
+   Audio mode also lets you play the recording, correct detected chords and insert missed chords.
+3. Use **Chat** to discuss the current progression and suggestions.
 
 ## Structure
 
@@ -67,6 +68,7 @@ frontend/
 │       ├── AppHeader.tsx        # header / brand
 │       ├── Panel.tsx            # reusable section card
 │       ├── UploadPanel.tsx      # step 1 — audio upload (drag & drop)
+│       ├── ManualPanel.tsx      # step 1 — chord library and manual progression
 │       ├── AnalyzingPanel.tsx   # loading state
 │       ├── AnalysisPanel.tsx    # step 2 — key, chords, suggestion
 │       ├── ChatPanel.tsx        # step 3 — RAG conversation
@@ -75,11 +77,14 @@ frontend/
 
 ## API contract
 
-The frontend consumes two endpoints served by `backend/src/musaic/api/`:
+The frontend uses these endpoints from `backend/src/musaic/api/`.
 
 | Function (`src/api/client.ts`) | Endpoint | Body / response |
 | --- | --- | --- |
 | `analyzeAudio(file)` | `POST /api/analyze` | multipart `file` → `Analysis` |
+| `loadChordCatalog(signal)` | `GET /api/chords` | Chord options and spellings |
+| `analyzeManual(progression, signal)` | `POST /api/analyze/manual` | `{ chords }` → `Analysis` |
+| `saveChordEdit(analysis, edit)` | `POST /api/analyze/correct` or `POST /api/analyze/insert` | Analysis and chord edit → `Analysis` |
 | `sendMessage(query, history, analysis, signal)` | `POST /api/chat` | `{ query, history, analysis }` → `{ response }` |
 
 The types in `src/types.ts` describe these responses exactly (they are the mirror
@@ -87,6 +92,5 @@ of the Pydantic schemas in `backend/src/musaic/api/schemas.py`).
 
 ## Design
 
-Dark "studio" theme: deep background, violet/cyan glows, typography with
-`Space Grotesk` + `Inter`. Colors and radii are centralized in the design
-tokens of `src/styles/globals.css` (`:root { --… }`).
+The interface uses a warm neutral palette and Jost and Lora typography. Colors,
+radii and typography are defined in `src/styles/globals.css`.

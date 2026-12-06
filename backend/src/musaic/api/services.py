@@ -139,7 +139,7 @@ def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> 
 def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
     key_root, key_mode = _parse_key(result.key) if result.key else (None, None)
     candidates = [
-        ChordEvent(chord=event.chord, degree=event.degree, matchKind="model")
+        ChordEvent(chord=event.chord, degree=event.degree)
         for event in result.suggestions
     ]
 

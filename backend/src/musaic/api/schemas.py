@@ -11,14 +11,10 @@ from pydantic import BaseModel, Field
 
 
 class ChordEvent(BaseModel):
-    """A chord expressed both as a degree and as a chord name."""
+    """A suggested chord and its degree when a key is available."""
 
     degree: str | None
     chord: str
-    referenceMatches: int = 0
-    example: tuple[str, ...] = ()
-    matchKind: Literal["exact", "similar", "short", "gap", "model"] = "exact"
-    referenceId: str | None = None
 
 
 class DetectedChord(BaseModel):
@@ -38,7 +34,7 @@ class Suggestion(BaseModel):
 
 
 class Analysis(BaseModel):
-    """Full result of an audio analysis (``POST /api/analyze`` response)."""
+    """Full result of an audio or manual progression analysis."""
 
     fileName: str
     keyRoot: str | None

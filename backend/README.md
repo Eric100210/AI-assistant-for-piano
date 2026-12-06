@@ -1,13 +1,13 @@
 # MusAIc — Backend
 
-The Python core of **MusAIc**: audio analysis, music engine and RAG, exposed to
-the web interface through a FastAPI API.
+The Python core of **MusAIc** provides audio and manual progression analysis,
+ChordSeqAI suggestions and theory chat through FastAPI.
 
 ## Stack
 
 - **Python ≥ 3.10**, `setuptools` packaging (`src/` layout)
 - **FastAPI** + **uvicorn** for the HTTP layer
-- **basic-pitch** / **pychord** for audio analysis and chord detection
+- **Basic Pitch** for audio transcription and **pychord** for chord symbols
 - **ONNX Runtime** / **ChordSeqAI** for next-chord suggestions
 - **LangChain** + **Chroma** + **Ollama** for the RAG
 
@@ -47,16 +47,14 @@ the final confirmed chord sequence. [ChordSeqAI model documentation](https://cho
 ```bash
 make test               # tests (pytest)
 make ingest             # rebuild the Chroma store
-make progressions       # regenerate backend/src/musaic/engine/progressions.json
 ```
 
 Direct equivalents:
 
 ```bash
 cd backend
-pytest
-python -m musaic.rag.ingestion
-python scripts/build_progressions.py
+python -m pytest
+PYTHONPATH=src python -m musaic.rag.ingestion
 ```
 
 ## Structure
@@ -66,14 +64,13 @@ backend/
 ├── pyproject.toml          # packaging + dependencies + pytest config
 ├── src/musaic/             # importable Python package
 │   ├── config.py           # single source of truth for paths, models and parameters
-│   ├── pipeline.py         # audio -> chord suggestion
+│   ├── pipeline.py         # audio and manual progression analysis
 │   ├── cli.py              # `musaic` entry point
 │   ├── api/                # FastAPI app (routers, schemas, services)
 │   ├── audio/              # transcription + chord detection
-│   ├── engine/             # key, degrees, suggestions
+│   ├── engine/             # tonal analysis and ChordSeqAI inference
 │   └── rag/                # ingestion, retrieval, chat
 ├── tests/                  # pytest test suites
-├── scripts/                # maintenance scripts
 ├── data/                   # knowledge base + test audio
 └── db/                     # persisted Chroma store (generated, not versioned)
 ```
@@ -89,6 +86,5 @@ ollama pull llama3.2:3b       # LLM
 ollama pull nomic-embed-text  # embeddings
 ```
 
-`POST /api/chat` requires Ollama to be running and the Chroma store to be built
-(`make ingest`). Without them, audio analysis still works, but the assistant
-replies with a fallback message.
+The bundled ONNX model serves audio and manual suggestions. `POST /api/chat`
+requires Ollama and a Chroma index built with `make ingest`.

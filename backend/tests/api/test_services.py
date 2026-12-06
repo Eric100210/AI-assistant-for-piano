@@ -35,7 +35,5 @@ def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -
         "start": 0.2,
         "end": 1.7,
     }
-    assert analysis.suggestion.candidates[0].chord == "E"
-    assert analysis.suggestion.candidates[0].matchKind == "model"
-    assert analysis.suggestion.candidates[0].referenceId is None
+    assert analysis.suggestion.candidates[0].model_dump() == {"chord": "E", "degree": "V"}
     assert "ranked" in analysis.suggestion.rationale

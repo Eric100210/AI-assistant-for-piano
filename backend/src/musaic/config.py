@@ -16,12 +16,8 @@ from pathlib import Path
 PACKAGE_ROOT = Path(__file__).resolve().parent
 BACKEND_ROOT = Path(os.getenv("MUSAIC_ROOT", PACKAGE_ROOT.parents[1])).resolve()
 
-# --- Knowledge base directories ---
+# --- Knowledge base ---
 RAG_KNOWLEDGE_DIR = BACKEND_ROOT / "data" / "rag_knowledge"
-PROGRESSIONS_DIR = RAG_KNOWLEDGE_DIR / "progressions"
-
-# Generated musical-engine data (shipped as package data)
-PROGRESSIONS_JSON = PACKAGE_ROOT / "engine" / "progressions.json"
 
 # Persisted vector store (generated artifact, not versioned)
 DB_DIR = BACKEND_ROOT / "db"
@@ -36,7 +32,7 @@ CHORDSEQAI_ASSETS = PACKAGE_ROOT / "engine" / "chordseqai_assets"
 CHORDSEQAI_GENRE = os.getenv("MUSAIC_CHORD_GENRE", "").strip().casefold()
 CHORDSEQAI_DECADE = os.getenv("MUSAIC_CHORD_DECADE", "").strip()
 OLLAMA_BASE_URL = "http://localhost:11434"
-LLM_MODEL = "llama3.2:3b"  # try "llama3.2:7b" for a larger model
+LLM_MODEL = "llama3.2:3b"
 EMBEDDING_MODEL = "nomic-embed-text"
 
 # --- RAG parameters ---

@@ -5,16 +5,12 @@
 // le miroir de `backend/src/musaic/api/schemas.py` : si tu changes l'un, change l'autre.
 // =============================================================================
 
-/** Un accord détecté, exprimé à la fois en degré et en nom d'accord. */
+/** Un accord suggéré, avec son degré si la tonalité est connue. */
 export interface ChordEvent {
   /** Degré dans la tonalité, ex. "I", "VIm", "IV", "vii°". */
   degree: string | null;
   /** Nom de l'accord, ex. "C", "Am", "F". */
   chord: string;
-  referenceMatches: number;
-  example: string[];
-  matchKind: "exact" | "similar" | "short" | "gap" | "model";
-  referenceId: string | null;
 }
 
 export interface DetectedChord {
@@ -36,7 +32,7 @@ export interface Analysis {
   alternativeKey: string | null;
   /** Progression d'accords détectée, dans l'ordre chronologique. */
   progression: DetectedChord[];
-  /** Suggestion du moteur musical pour la suite. */
+  /** Suggestions de ChordSeqAI pour la suite. */
   suggestion: {
     /** Accords proposés pour la suite de la progression, dans l'ordre. */
     candidates: ChordEvent[];

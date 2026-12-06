@@ -2,7 +2,7 @@
 
 PYTHON ?= python
 
-.PHONY: help install install-frontend setup api web test ingest progressions build
+.PHONY: help install install-frontend setup api web test ingest build
 
 help:
 	@echo "MusAIc — commandes disponibles :"
@@ -14,7 +14,6 @@ help:
 	@echo "  make web               Lance le dev server Vite sur http://localhost:5173"
 	@echo "  make test              Lance les tests pytest"
 	@echo "  make ingest            Reconstruit la base Chroma"
-	@echo "  make progressions      Régénère backend/src/musaic/engine/progressions.json"
 	@echo "  make build             Build de production du frontend"
 
 install:
@@ -36,9 +35,6 @@ test:
 
 ingest:
 	cd backend && PYTHONPATH=src $(PYTHON) -m musaic.rag.ingestion
-
-progressions:
-	cd backend && PYTHONPATH=src $(PYTHON) scripts/build_progressions.py
 
 build:
 	cd frontend && npm run build

@@ -39,7 +39,7 @@ api = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-musaic = ["engine/progressions.json", "engine/chordseqai_assets/*"]
+musaic = ["engine/chordseqai_assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

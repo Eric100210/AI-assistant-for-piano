@@ -202,7 +202,7 @@ def chord_degrees(
 
 
 def degrees_to_chords(key: str | None, degrees: Sequence[str]) -> list[str]:
-    """Inverse de ``chords_to_degrees`` : transforme des degrés en noms d'accords.
+    """Transforme des degrés en noms d'accords dans la tonalité donnée.
 
     Un degré est un degré chromatique éventuellement suivi de spécifications
     (ex. ``"vi"``, ``"Imaj7"``, ``"vii°"``, ``"Vadd4"``). S'il n'y a pas de
@@ -229,7 +229,7 @@ def degrees_to_chords(key: str | None, degrees: Sequence[str]) -> list[str]:
 
     chords = []
     for degree in degrees:
-        # The reference progressions use a major dominant in minor keys.
+        # The harmonic minor dominant uses the raised leading tone.
         if key_spec == "m" and degree in {"V", "V7"}:
             chords.append(SEMIS[(key_index + 7) % 12] + degree[1:])
             continue

@@ -183,7 +183,6 @@ def test_correct_analysis_recomputes_degrees_and_suggestions(
         ("G", "V" if with_key else None),
         ("Am", "vi" if with_key else None),
     ]
-    assert all(candidate["matchKind"] == "model" for candidate in candidates)
 
     response = client.post(
         "/api/analyze/correct", json={"analysis": corrected, "index": 2, "chord": None}
@@ -280,7 +279,7 @@ def test_insert_chord_rejects_invalid_timing_or_position(
     assert response.status_code == 422
 
 
-def test_chat_passes_analysis_into_rag(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_passes_analysis_into_rag_with_a_legacy_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     import json
     from collections.abc import Sequence
 
@@ -297,9 +296,9 @@ def test_chat_passes_analysis_into_rag(monkeypatch: pytest.MonkeyPatch) -> None:
         assert context is not None
         analysis = json.loads(context.summary)
         assert context.key_mode == "minor"
-        assert context.reference_ids == ("prog_min__024",)
+        assert context.key_root == "A"
         assert analysis["progression"][0]["chord"] == "Am"
-        assert analysis["suggestion"]["candidates"][0]["chord"] == "E"
+        assert analysis["suggestion"]["candidates"] == [{"chord": "E", "degree": "V"}]
         return "E is the major dominant in A minor."
 
     monkeypatch.setattr(chat, "answer_question", answer_question)
@@ -314,7 +313,7 @@ def test_chat_passes_analysis_into_rag(monkeypatch: pytest.MonkeyPatch) -> None:
                 "progression": [{"chord": "Am", "degree": "i", "start": 0, "end": 1}],
                 "suggestion": {
                     "candidates": [{"chord": "E", "degree": "V", "referenceId": "prog_min__024"}],
-                    "rationale": "Matched a reference progression.",
+                    "rationale": "Suggested next chord.",
                 },
             },
         },

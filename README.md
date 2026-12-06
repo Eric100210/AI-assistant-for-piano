@@ -1,139 +1,78 @@
-# AI-assistant-for-piano
+# MusAIc
 
-An AI assistant for piano improvisation and composition. It combines a RAG system built on my music theory resources with audio analysis that recognizes played chords and suggests suitable chord sequences for improvisation.
+MusAIc is an assistant for piano improvisation and composition. It suggests what
+you could play next from an audio recording or a progression you enter yourself.
 
-Choose Audio to detect chords from a recording, or Manual to enter a progression from the searchable chord library. ChordSeqAI suggests the next chords in either mode, and the RAG can explain their musical effect or offer variations.
+## Modes
 
-## Known challenges
+- **Audio.** Upload a recording. Basic Pitch transcribes the notes, and MusAIc
+  estimates the key and detects timed chord segments. You can listen to the
+  recording, correct a chord or insert a missed chord before, between or after
+  detected segments. Each edit updates the suggestions.
+- **Manual.** Search the chord library and select the chords in playing order.
+  The library uses ChordSeqAI's vocabulary and includes alternate spellings.
+  Click **Suggest next chords** to analyze the progression without timestamps.
 
-- Converting chords to scale degrees after audio analysis: this requires knowing the key, which is not always possible when only chords are played.
-- Separating the chord from the melody, especially when the chord is played at the same time as the first note of the melody.
+Both modes use a bundled ChordSeqAI Transformer through ONNX Runtime. It ranks up
+to three next chords from the final confirmed chord symbols. When a key can be
+estimated, MusAIc adds Roman-numeral degrees to the display and the chat context.
 
-## First version of the RAG
+The chat uses Ollama and Chroma to explain the suggestions, discuss the
+progression and offer playable variations. It can retrieve both the scale
+lessons and the example progressions in [the knowledge base](backend/data/rag_knowledge).
 
-- Ingestion of my personal music theory courses (embeddings, vector database)
-- Conversational RAG with chat history (ChatOllama), engine reference sheets, and separate theory retrieval
+## Run locally
 
-## Audio analysis pipeline
-
-- Download an `.mp3` file
-- Transcribe it to MIDI data with the Basic Pitch model
-- Detect the key and mode with the Krumhansl-Schmuckler key-finding algorithm
-- Track background harmony using bass notes, sustained pitches and coordinated attacks
-- Keep the current harmony through brief passing notes and mark sustained ambiguous passages
-- Display scale degrees when a key can be estimated
-- Run ChordSeqAI locally with the final confirmed chord symbols, including manual corrections
-
-The default model uses the chord sequence alone. Set a genre or decade to use the conditional
-model. [Backend configuration](backend/README.md#chordseqai)
-
-MIDI stands for Musical Instrument Digital Interface. It is structured data containing the note and the velocity at which it was played.
-
-## Project structure
-
-```
-AI-assistant-for-piano/
-├── backend/
-│   ├── pyproject.toml          # dependencies and packaging
-│   ├── src/musaic/             # installable package
-│   │   ├── config.py           # single source of truth (paths, models, params)
-│   │   ├── pipeline.py         # audio -> chord suggestion orchestration
-│   │   ├── cli.py              # command-line entry point
-│   │   ├── api/                # FastAPI app (HTTP layer, used by the frontend)
-│   │   ├── audio/              # transcription + chord detection
-│   │   ├── engine/             # key detection, degrees, chord suggestion
-│   │   └── rag/                # ingestion, retrieval, chat
-│   ├── tests/                  # pytest suites
-│   ├── scripts/                # one-shot maintenance scripts
-│   ├── data/
-│   │   ├── rag_knowledge/      # markdown knowledge base (progressions, theory)
-│   │   └── test_audio/         # sample audio
-│   └── db/                     # persisted Chroma vector store (generated)
-├── frontend/                   # React + Vite web interface
-├── Makefile                    # common development commands
-├── .gitignore
-└── README.md
-```
-
-## Getting started
-
-For the chat, run Ollama locally with the `llama3.2:3b` and `nomic-embed-text` models pulled.
+Install the Python and frontend dependencies from the repository root.
 
 ```bash
-pip install -e "backend[api]"            # or: make install
-
-# Analyze an audio file and get chord suggestions (defaults to the test audio)
-musaic                                   # or: python -m musaic
-musaic path/to/audio.mp3
+make setup
 ```
 
-Knowledge-base maintenance:
+Run `make api` and `make web` in separate terminals, then open
+<http://localhost:5173>. Vite proxies `/api` to FastAPI on port 8000.
+
+### Configure the suggestions
+
+MusAIc uses `transformer_small.onnx` by default. To use the conditional model,
+set a genre, a decade or both when starting the API.
 
 ```bash
-make progressions                        # regenerate backend/src/musaic/engine/progressions.json
-make ingest                              # update the Chroma index and prune removed chunks
+MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
 ```
 
-After indexing with Ollama running, check the expected sources for the scale questions:
+### Enable the theory chat
+
+With Ollama running, pull the two chat dependencies and index the Markdown
+knowledge base.
 
 ```bash
-cd backend
-MUSAIC_TEST_OLLAMA=1 python -m pytest tests/rag -q
+ollama pull llama3.2:3b
+ollama pull nomic-embed-text
+make ingest
 ```
 
-Or directly:
+Run `make ingest` after changing the knowledge-base files.
 
-```bash
-cd backend
-python scripts/build_progressions.py
-python -m musaic.rag.ingestion
-```
+### Command line
 
-## API (FastAPI)
+`musaic path/to/recording.mp3` analyzes a recording, prints the detected chords
+and suggestions, then opens the theory chat when it finds chords. Running
+`musaic` without a path uses the sample recording.
 
-The HTTP layer that powers the web frontend lives in `backend/src/musaic/api/`.
+## API
 
-```bash
-pip install -e "backend[api]"            # installs fastapi, uvicorn, python-multipart
-uvicorn musaic.api.main:app --reload --port 8000
-# or, once installed:
-musaic-api
-# or:
-make api
-```
-
-Then open <http://localhost:8000/docs> for the interactive API documentation.
+Interactive documentation is available at <http://localhost:8000/docs>.
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET  /api/health`  | health check |
-| `POST /api/analyze` | upload an audio file → `Analysis` (key, chords, suggestion) |
-| `GET /api/chords` | list manual chord options and their alternate spellings |
-| `POST /api/analyze/manual` | analyze a list of chord symbols and suggest a continuation |
-| `POST /api/chat`    | ask a theory question (RAG), stateless: the frontend sends the history and recording analysis |
+| `GET /api/health` | Check API availability |
+| `GET /api/chords` | List chord options and their alternate spellings |
+| `POST /api/analyze` | Analyze an uploaded recording |
+| `POST /api/analyze/manual` | Analyze chord symbols in playing order |
+| `POST /api/analyze/correct` | Correct a detected audio chord and recalculate suggestions |
+| `POST /api/analyze/insert` | Insert a timed audio chord and recalculate suggestions |
+| `POST /api/chat` | Answer a theory question using the conversation history and analysis |
 
-### Run the app locally
-
-In terminal 1 (start the FastAPI server with uvicorn):
-
-```bash
-make api           # or: musaic-api
-```
-
-In terminal 2:
-
-```bash
-make web           # or: cd frontend && npm install && npm run dev
-# http://localhost:5173
-```
-
-The dev server proxies `/api` to `http://localhost:8000` (see
-`frontend/vite.config.ts`), so start the API first. `POST /api/chat` also needs
-Ollama running and the Chroma store built (`make ingest`).
-
-## To do
-
-Validate the tentative-key heuristic against labeled recordings and improve the engine's
-chord-sequence suggestions.
-
-It is also necessary to improve the RAG and the assistant, because for now it hallucinates a lot and does not always retrieve the most relevant documents. This will greatly improve the whole application.
+See the [backend](backend/README.md) and [frontend](frontend/README.md) guides
+for development commands and project layout.

@@ -23,15 +23,6 @@ def chat(payload: ChatRequest) -> ChatResponse:
             summary=analysis.model_dump_json(exclude={"fileName"}),
             key_mode=analysis.keyMode,
             key_root=analysis.keyRoot,
-            dominant_reference_id=next(
-                (candidate.referenceId for candidate in analysis.suggestion.candidates
-                 if candidate.degree == "V" and candidate.referenceId is not None),
-                None,
-            ),
-            reference_ids=tuple(
-                candidate.referenceId for candidate in analysis.suggestion.candidates
-                if candidate.referenceId is not None
-            ),
         )
     response = answer_question(payload.query, history, context=context)
     return ChatResponse(response=response)

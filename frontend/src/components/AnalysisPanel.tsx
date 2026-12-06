@@ -175,15 +175,6 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                 {suggestion.candidates.map((candidate) => (
                   <li key={candidate.chord} className={styles.candidate}>
                     <span><b>{candidate.chord}</b>{candidate.degree ? ` · ${candidate.degree}` : ""}</span>
-                    {candidate.matchKind !== "model" && (
-                      <span className={styles.candidateEvidence}>
-                        {candidate.matchKind === "similar" ? "Similar match · " : ""}
-                        {candidate.matchKind === "short" ? "Two-degree match · " : ""}
-                        {candidate.matchKind === "gap" ? "Analogy across unclear harmony · " : ""}
-                        {candidate.referenceMatches} {candidate.referenceMatches === 1 ? "reference" : "references"}
-                        {candidate.example.length > 0 ? ` · ${candidate.example.join(" – ")}` : ""}
-                      </span>
-                    )}
                   </li>
                 ))}
               </ol>
