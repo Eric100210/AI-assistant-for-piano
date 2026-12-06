@@ -16,7 +16,7 @@ from musaic.api.schemas import (
 )
 from musaic.audio.chord_detector import ChordSegment
 from musaic.config import SEMIS
-from musaic.engine.musical_engine import KeyEstimate, enharmonic_to_sharp
+from musaic.engine.tonality import KeyEstimate, enharmonic_to_sharp
 from musaic.pipeline import RecordingAnalysis, analyze_progression, analyze_recording
 
 
@@ -49,11 +49,16 @@ def correct_chord(correction: ChordCorrection) -> Analysis:
     chord = correction.chord
     if chord is not None:
         chord = chord.strip().replace("♭", "b").replace("♯", "#")
-        symbol, slash, bass = chord.partition("/")
+        symbol, slash, bass = chord.rpartition("/")
+        if not slash or bass == "9":
+            symbol, slash, bass = chord, "", ""
         symbol = symbol[:1].upper() + symbol[1:]
         bass = bass[:1].upper() + bass[1:]
         try:
-            parsed = Chord(symbol)
+            chord_to_parse = symbol.replace("6/9", "69")
+            if "/" in chord_to_parse:
+                raise ValueError("Invalid chord extension.")
+            parsed = Chord(chord_to_parse)
             if enharmonic_to_sharp(parsed.root) not in SEMIS:
                 raise ValueError("Invalid root.")
             if slash and enharmonic_to_sharp(bass) not in SEMIS:
@@ -81,37 +86,20 @@ def correct_chord(correction: ChordCorrection) -> Analysis:
 def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
     key_root, key_mode = _parse_key(result.key) if result.key else (None, None)
     candidates = [
-        ChordEvent(
-            chord=event.chord,
-            degree=event.degree,
-            referenceMatches=event.reference_matches,
-            example=event.example,
-            matchKind=event.match_kind,
-            referenceId=event.reference_id,
-        )
+        ChordEvent(chord=event.chord, degree=event.degree, matchKind="model")
         for event in result.suggestions
     ]
 
     if candidates:
-        rationale = {
-            "exact": "Exact match for the last three harmonic degrees.",
-            "similar": "Suggested by analogy with the closest reference progressions.",
-            "short": "Based on a reference with the same final two harmonic degrees.",
-            "gap": (
-                "Suggested by analogy with references that end on the same chord. "
-                "Earlier confirmed chords help rank them across the unclear passage."
-            ),
-        }[candidates[0].matchKind]
-        if result.key_status == "tentative":
-            rationale += " These suggestions use the tentative key."
+        rationale = "ChordSeqAI ranked these continuations from the final confirmed chords."
+    elif result.suggestion_error:
+        rationale = result.suggestion_error
     elif not result.progression:
         rationale = "No chords were detected in this recording."
     elif result.progression[-1].chord is None:
         rationale = "The ending is harmonically unclear, so no continuation was inferred."
-    elif result.key is None:
-        rationale = "The key is undetermined, so no continuation was inferred."
     else:
-        rationale = "No sufficiently similar reference progression was found."
+        rationale = "ChordSeqAI could not match the final chord to its vocabulary."
 
     return Analysis(
         fileName=file_name,

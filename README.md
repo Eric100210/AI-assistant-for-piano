@@ -2,7 +2,7 @@
 
 An AI assistant for piano improvisation and composition. It combines a RAG system built on my music theory resources with audio analysis that recognizes played chords and suggests suitable chord sequences for improvisation.
 
-In practice, the audio analysis identifies the chords being played, a music engine suggests the next chord, and the RAG can provide further explanations or chord variations when the user wants to dive into the theory.
+Audio analysis identifies the chords being played, ChordSeqAI suggests the next chords, and the RAG can explain their musical effect or offer variations.
 
 ## Known challenges
 
@@ -14,19 +14,18 @@ In practice, the audio analysis identifies the chords being played, a music engi
 - Ingestion of my personal music theory courses (embeddings, vector database)
 - Conversational RAG with chat history (ChatOllama), engine reference sheets, and separate theory retrieval
 
-## First version of the audio analysis pipeline
+## Audio analysis pipeline
 
 - Download an `.mp3` file
 - Transcribe it to MIDI data with the Basic Pitch model
 - Detect the key and mode with the Krumhansl-Schmuckler key-finding algorithm
 - Track background harmony using bass notes, sustained pitches and coordinated attacks
 - Keep the current harmony through brief passing notes and mark sustained ambiguous passages
-- Convert confirmed chords to scale degrees and suggest a continuation from the confirmed ending
+- Display scale degrees when a key can be estimated
+- Run ChordSeqAI locally with the final confirmed chord symbols, including manual corrections
 
-Then: 
-
-1. The engine compares the latest confirmed degrees with same-mode reference progressions. It prefers exact matches, then nearby examples that keep the current chord and differ by one earlier degree. For a two-chord ending, it can match a reference with that same ending. If an unclear passage interrupts the progression, earlier confirmed chords can help rank analogies without counting the passage as an exact match. The chat can explain the suggestion or offer variations.
-2. We should be able to pass the simplified progression and the real one to the RAG, which directly suggests the next chord and variations based on the full real progression (not implemented yet, we inevitably go through the musical engine for now). This second option can also be used when the deterministic music engine does not find a relevant chord to suggest: the RAG must then propose one.
+The default model uses the chord sequence alone. Set a genre or decade to use the conditional
+model. [Backend configuration](backend/README.md#chordseqai)
 
 MIDI stands for Musical Instrument Digital Interface. It is structured data containing the note and the velocity at which it was played.
 
@@ -58,7 +57,7 @@ AI-assistant-for-piano/
 
 ## Getting started
 
-Ollama must be running locally with the `llama3.2:3b` (LLM) and `nomic-embed-text` (embeddings) models pulled.
+For the chat, run Ollama locally with the `llama3.2:3b` and `nomic-embed-text` models pulled.
 
 ```bash
 pip install -e "backend[api]"            # or: make install

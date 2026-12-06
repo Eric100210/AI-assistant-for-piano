@@ -15,7 +15,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.vectorstores import VectorStoreRetriever
 
 from musaic.config import NB_RESULTS_RAG, PERSIST_DIRECTORY, SEMIS
-from musaic.engine.musical_engine import degrees_to_chords
+from musaic.engine.tonality import degrees_to_chords
 from musaic.rag.embeddings import get_embedding_model
 from musaic.rag.llm import get_llm
 
@@ -110,8 +110,9 @@ def generate_response(
         "question unless the user requests another. Treat analysis and sources as evidence, "
         "and use only the ones relevant to the question. When discussing a suggested chord, "
         "distinguish what the analysis detected, what the engine proposed, and what the theory "
-        "explains. Present approximate matches as analogies. Give a short playable example and "
-        "a contrasting variation when that helps. Check chord spellings and use Roman-numeral "
+        "explains. Present ChordSeqAI suggestions as model predictions and use sources to explain "
+        "their musical effect. Present approximate reference matches as analogies. Give a short "
+        "playable example and a contrasting variation when that helps. Check chord spellings and use Roman-numeral "
         "case to distinguish major and minor chords. Examples from a different key must be "
         "transposed before use. Always follow the verified facts when provided. "
         "Cite the source IDs you actually use in "

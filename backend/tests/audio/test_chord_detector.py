@@ -60,7 +60,8 @@ def test_suggestions_use_the_confirmed_harmonic_suffix(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from musaic import pipeline
-    from musaic.engine.musical_engine import KeyEstimate
+    from musaic.engine import chordseqai
+    from musaic.engine.tonality import KeyEstimate
 
     notes = (
         voicing((48, 64, 67), 0.0, 0.5)
@@ -70,10 +71,12 @@ def test_suggestions_use_the_confirmed_harmonic_suffix(
     )
     monkeypatch.setattr(pipeline, "transcribe_audio", lambda _: notes)
     monkeypatch.setattr(pipeline, "estimate_key", lambda _: KeyEstimate("C", "estimated"))
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "")
 
     result = pipeline.analyze_recording("recording.wav")
     assert [event.chord for event in result.progression] == ["C", "G", "Am"]
-    assert [event.chord for event in result.suggestions] == ["F", "G"]
+    assert [event.chord for event in result.suggestions] == ["F", "C", "G"]
 
     notes.extend(voicing((42, 60), 1.5, 2.0))
     result = pipeline.analyze_recording("recording.wav")
@@ -91,12 +94,13 @@ def test_brief_sounding_gap_bridges_same_chord() -> None:
     assert detect_chords(notes) == [{"chord": "C", "start": 0.0, "end": 1.0}]
 
 
-def test_suggestions_reuse_confirmed_chords_before_unclear_harmony(
+def test_suggestions_use_only_chords_after_unclear_harmony(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from musaic import pipeline
     from musaic.audio.chord_detector import ChordSegment
-    from musaic.engine.musical_engine import KeyEstimate
+    from musaic.engine import chordseqai
+    from musaic.engine.tonality import KeyEstimate
 
     chords = ["Cm", "G#", "Csus2", "G#", None, "A#", "Gm"]
     segments: list[ChordSegment] = [
@@ -106,13 +110,11 @@ def test_suggestions_reuse_confirmed_chords_before_unclear_harmony(
     monkeypatch.setattr(pipeline, "transcribe_audio", lambda _: [])
     monkeypatch.setattr(pipeline, "detect_chords", lambda _: segments)
     monkeypatch.setattr(pipeline, "estimate_key", lambda _: KeyEstimate("Gm", "estimated"))
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "")
 
     result = pipeline.analyze_recording("recording.wav")
 
     assert [event.chord for event in result.progression] == chords
-    assert [(event.chord, event.match_kind) for event in result.suggestions] == [
-        ("D", "gap"),
-        ("A#", "gap"),
-    ]
-    assert result.suggestions[0].example == ("i", "iv", "i", "V")
-    assert result.suggestions[0].reference_id == "prog_min__024"
+    assert [event.chord for event in result.suggestions] == ["D#", "A#", "F"]
+    assert [event.chord for event in result.suggestions] == chordseqai.predict_next_chords(["Bb", "Gm"])

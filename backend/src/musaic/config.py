@@ -32,6 +32,9 @@ TEST_AUDIO_DIR = BACKEND_ROOT / "data" / "test_audio"
 TEST_AUDIO_LONGER_PATH = TEST_AUDIO_DIR / "test_audio_longer.mp3"
 
 # --- Models ---
+CHORDSEQAI_ASSETS = PACKAGE_ROOT / "engine" / "chordseqai_assets"
+CHORDSEQAI_GENRE = os.getenv("MUSAIC_CHORD_GENRE", "").strip().casefold()
+CHORDSEQAI_DECADE = os.getenv("MUSAIC_CHORD_DECADE", "").strip()
 OLLAMA_BASE_URL = "http://localhost:11434"
 LLM_MODEL = "llama3.2:3b"  # try "llama3.2:7b" for a larger model
 EMBEDDING_MODEL = "nomic-embed-text"

@@ -13,11 +13,11 @@ from pydantic import BaseModel, Field
 class ChordEvent(BaseModel):
     """A chord expressed both as a degree and as a chord name."""
 
-    degree: str
+    degree: str | None
     chord: str
     referenceMatches: int = 0
     example: tuple[str, ...] = ()
-    matchKind: Literal["exact", "similar", "short", "gap"] = "exact"
+    matchKind: Literal["exact", "similar", "short", "gap", "model"] = "exact"
     referenceId: str | None = None
 
 
@@ -31,7 +31,7 @@ class DetectedChord(BaseModel):
 
 
 class Suggestion(BaseModel):
-    """Suggestion from the music engine for the continuation of the progression."""
+    """Ranked suggestions for the continuation of the progression."""
 
     candidates: list[ChordEvent]
     rationale: str

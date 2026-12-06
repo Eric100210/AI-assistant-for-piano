@@ -21,7 +21,7 @@ def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -
         return RecordingAnalysis(
             key="Am",
             progression=[DetectedChord("Am", "i", 0.2, 1.7)],
-            suggestions=[ChordSuggestion("E", "V", 2, ("i", "VI", "iv", "V"), "similar")],
+            suggestions=[ChordSuggestion("E", "V")],
         )
 
     monkeypatch.setattr(services, "analyze_recording", analyze_recording)
@@ -36,5 +36,6 @@ def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -
         "end": 1.7,
     }
     assert analysis.suggestion.candidates[0].chord == "E"
-    assert analysis.suggestion.candidates[0].matchKind == "similar"
-    assert "analogy" in analysis.suggestion.rationale
+    assert analysis.suggestion.candidates[0].matchKind == "model"
+    assert analysis.suggestion.candidates[0].referenceId is None
+    assert "ChordSeqAI" in analysis.suggestion.rationale

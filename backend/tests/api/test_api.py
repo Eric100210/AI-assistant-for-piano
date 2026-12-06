@@ -111,16 +111,23 @@ def test_analyze_accepts_a_recording_without_notes(monkeypatch: pytest.MonkeyPat
     assert result["suggestion"]["candidates"] == []
 
 
-def test_correct_analysis_recomputes_degrees_and_suggestions() -> None:
+@pytest.mark.parametrize("with_key", [True, False])
+def test_correct_analysis_recomputes_degrees_and_suggestions(
+    with_key: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musaic.engine import chordseqai
+
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "")
     analysis = {
         "fileName": "recording.wav",
-        "keyRoot": "C",
-        "keyMode": "major",
-        "keyStatus": "tentative",
-        "alternativeKey": "Am",
+        "keyRoot": "C" if with_key else None,
+        "keyMode": "major" if with_key else None,
+        "keyStatus": "tentative" if with_key else "undetermined",
+        "alternativeKey": "Am" if with_key else None,
         "progression": [
-            {"chord": "C", "degree": "I", "start": 0, "end": 1},
-            {"chord": "Am", "degree": "vi", "start": 1, "end": 2},
+            {"chord": "C", "degree": "I" if with_key else None, "start": 0, "end": 1},
+            {"chord": "Am", "degree": "vi" if with_key else None, "start": 1, "end": 2},
             {"chord": None, "degree": None, "start": 2.2, "end": 3.5},
         ],
         "suggestion": {"candidates": [], "rationale": "Unclear ending."},
@@ -133,11 +140,17 @@ def test_correct_analysis_recomputes_degrees_and_suggestions() -> None:
     corrected = response.json()
     assert corrected["progression"][:2] == analysis["progression"][:2]
     assert corrected["progression"][2] == {
-        "chord": "F/A", "degree": "IV", "start": 2.2, "end": 3.5,
+        "chord": "F/A", "degree": "IV" if with_key else None, "start": 2.2, "end": 3.5,
     }
-    assert corrected["keyStatus"] == "tentative"
-    assert corrected["alternativeKey"] == "Am"
-    assert [candidate["chord"] for candidate in corrected["suggestion"]["candidates"]] == ["G"]
+    assert corrected["keyStatus"] == analysis["keyStatus"]
+    assert corrected["alternativeKey"] == analysis["alternativeKey"]
+    candidates = corrected["suggestion"]["candidates"]
+    assert [(candidate["chord"], candidate["degree"]) for candidate in candidates] == [
+        ("C", "I" if with_key else None),
+        ("G", "V" if with_key else None),
+        ("Am", "vi" if with_key else None),
+    ]
+    assert all(candidate["matchKind"] == "model" for candidate in candidates)
 
     response = client.post(
         "/api/analyze/correct", json={"analysis": corrected, "index": 2, "chord": None}

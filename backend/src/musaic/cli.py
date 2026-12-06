@@ -19,10 +19,11 @@ def asking_rag(result: RecordingAnalysis) -> None:
     if result.key_status == "tentative":
         summary += " The key estimate is tentative."
     if result.suggestions:
-        candidates = ", ".join(f"{event.chord} ({event.degree})" for event in result.suggestions)
-        summary += f" The music engine suggests {candidates}."
-        if result.suggestions[0].match_kind != "exact":
-            summary += " These suggestions come from similar reference progressions."
+        candidates = ", ".join(
+            f"{event.chord} ({event.degree})" if event.degree else event.chord
+            for event in result.suggestions
+        )
+        summary += f" ChordSeqAI suggests {candidates}."
         query = "Explain the effect of each suggested continuation and offer a playable variation."
     else:
         query = "Suggest a continuation I can play and briefly explain its effect."
@@ -33,14 +34,6 @@ def asking_rag(result: RecordingAnalysis) -> None:
             summary=summary,
             key_mode=("minor" if result.key.endswith("m") else "major") if result.key else None,
             key_root=result.key.removesuffix("m") if result.key else None,
-            dominant_reference_id=next(
-                (event.reference_id for event in result.suggestions
-                 if event.degree == "V" and event.reference_id is not None),
-                None,
-            ),
-            reference_ids=tuple(
-                event.reference_id for event in result.suggestions if event.reference_id is not None
-            ),
         ),
     )
 
@@ -66,6 +59,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         also_plausible = f" (also plausible: {result.alternative_key})" if result.alternative_key else ""
         print(f"Tentative key: {result.key}{also_plausible}")
     print("Detected chords:", ", ".join(event.chord or "unclear harmony" for event in result.progression))
+    if result.suggestions:
+        print("Suggested next chords:", ", ".join(event.chord for event in result.suggestions))
+    elif result.suggestion_error:
+        print(result.suggestion_error)
     asking_rag(result)
 
 

@@ -8,12 +8,12 @@
 /** Un accord détecté, exprimé à la fois en degré et en nom d'accord. */
 export interface ChordEvent {
   /** Degré dans la tonalité, ex. "I", "VIm", "IV", "vii°". */
-  degree: string;
+  degree: string | null;
   /** Nom de l'accord, ex. "C", "Am", "F". */
   chord: string;
   referenceMatches: number;
   example: string[];
-  matchKind: "exact" | "similar" | "short" | "gap";
+  matchKind: "exact" | "similar" | "short" | "gap" | "model";
   referenceId: string | null;
 }
 

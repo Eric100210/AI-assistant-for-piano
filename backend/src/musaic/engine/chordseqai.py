@@ -1,0 +1,150 @@
+"""Predict the next chord with ChordSeqAI's local ONNX exports."""
+
+import ast
+from collections.abc import Sequence
+from functools import lru_cache
+
+import numpy as np
+import onnxruntime as ort
+from onnxruntime.capi import onnxruntime_pybind11_state as ort_errors
+from pychord import Chord
+
+from musaic.config import CHORDSEQAI_ASSETS, CHORDSEQAI_DECADE, CHORDSEQAI_GENRE
+from musaic.engine.tonality import enharmonic_to_sharp, split_bass, split_chord
+
+CONTEXT_SIZE = 256
+SUGGESTION_COUNT = 3
+
+# The conditional export uses the order defined in ChordSeqAI's src/data/conditions.ts.
+GENRES = (
+    "rock", "folk", "pop", "soundtrack", "r&b, funk & soul", "country", "jazz",
+    "experimental", "religious music", "reggae & ska", "hip hop", "electronic",
+    "comedy", "metal", "blues", "world music", "disco", "classical", "new age",
+    "darkwave",
+)
+DECADES = tuple(str(year) for year in range(1950, 2030, 10))
+QUALITY_ALIASES = {
+    "maj": "", "M": "", "min": "m", "-": "m", "M7": "maj7",
+    "m7b5": "m7-5", "sus": "sus4", "°": "dim", "°7": "dim7", "69": "6/9",
+}
+
+
+class ChordModelError(RuntimeError):
+    """ChordSeqAI could not produce a prediction."""
+
+
+@lru_cache(maxsize=1)
+def _vocabulary() -> tuple[dict[int, list[str]], dict[str, int]]:
+    source = (CHORDSEQAI_ASSETS / "token_to_chord.ts").read_text(encoding="utf-8")
+    # The exported object is a data literal with quoted keys and trailing commas.
+    literal = source.partition("=")[2].strip().removesuffix(";")
+    vocabulary: dict[int, list[str]] = {
+        int(token): labels for token, labels in ast.literal_eval(literal).items()
+    }
+    if not vocabulary or set(vocabulary) != set(range(len(vocabulary))):
+        raise ValueError("Invalid ChordSeqAI vocabulary.")
+    return vocabulary, {
+        label: token for token, labels in vocabulary.items() for label in labels
+    }
+
+
+@lru_cache(maxsize=2)
+def _session(conditional: bool) -> ort.InferenceSession:
+    filename = "conditional_small.onnx" if conditional else "transformer_small.onnx"
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    return ort.InferenceSession(
+        str(CHORDSEQAI_ASSETS / filename), options, providers=["CPUExecutionProvider"]
+    )
+
+
+def _style() -> np.ndarray | None:
+    if not CHORDSEQAI_GENRE and not CHORDSEQAI_DECADE:
+        return None
+
+    style = np.zeros((1, len(GENRES) + len(DECADES)), dtype=np.float32)
+    try:
+        if CHORDSEQAI_GENRE:
+            style[0, GENRES.index(CHORDSEQAI_GENRE)] = 1
+        if CHORDSEQAI_DECADE:
+            style[0, len(GENRES) + DECADES.index(CHORDSEQAI_DECADE)] = 1
+    except ValueError as error:
+        raise ChordModelError("Check MUSAIC_CHORD_GENRE and MUSAIC_CHORD_DECADE.") from error
+    return style
+
+
+def _chord_token(chord: str, tokens: dict[str, int]) -> int | None:
+    if chord in tokens:
+        return tokens[chord]
+
+    symbol, bass = split_bass(chord)
+    root, quality = split_chord(symbol)
+    symbol = str(enharmonic_to_sharp(root)) + QUALITY_ALIASES.get(quality, quality)
+    if bass is not None:
+        inversion = f"{symbol}/{enharmonic_to_sharp(bass)}"
+        if inversion in tokens:
+            return tokens[inversion]
+    return tokens.get(symbol)
+
+
+def _playable_label(labels: Sequence[str]) -> str | None:
+    for label in labels:
+        symbol, _ = split_bass(label)
+        try:
+            Chord(symbol.replace("6/9", "69"))
+        except ValueError:
+            continue
+        return label
+    return None
+
+
+def predict_next_chords(progression: Sequence[str | None]) -> list[str]:
+    """Rank distinct continuations of the last uninterrupted, encodable chords."""
+    if not progression or progression[-1] is None:
+        return []
+
+    try:
+        vocabulary, chord_tokens = _vocabulary()
+        context: list[int] = []
+        for chord in reversed(progression):
+            token = _chord_token(chord, chord_tokens) if chord is not None else None
+            if token is None:
+                break
+            if not context or token != context[-1]:
+                context.append(token)
+            if len(context) == CONTEXT_SIZE - 1:
+                break
+        if not context:
+            return []
+
+        inputs = np.zeros((1, CONTEXT_SIZE), dtype=np.int64)
+        inputs[0, 0] = len(vocabulary)  # Start token follows the chord vocabulary.
+        inputs[0, 1:len(context) + 1] = context[::-1]
+        style = _style()
+        session = _session(style is not None)
+        names = [entry.name for entry in session.get_inputs()]
+        feeds = {names[0]: inputs}
+        if style is not None:
+            feeds[names[1]] = style
+        output = session.run(None, feeds)[0]
+        if output.shape != (1, CONTEXT_SIZE, len(vocabulary) + 2):
+            raise ValueError("The ChordSeqAI model and vocabulary do not match.")
+    except (
+        OSError, SyntaxError, ValueError, ort_errors.Fail, ort_errors.InvalidArgument,
+        ort_errors.InvalidGraph, ort_errors.InvalidProtobuf, ort_errors.NoSuchFile,
+        ort_errors.NotImplemented, ort_errors.RuntimeException,
+    ) as error:
+        raise ChordModelError("ChordSeqAI could not load or run the chord model.") from error
+
+    # Rank chord tokens only and exclude an immediate repeat, as ChordSeqAI does.
+    logits = output[0, len(context), :len(vocabulary)]
+    candidates: list[str] = []
+    for token in np.argsort(-logits, kind="stable"):
+        if token == context[0] or not np.isfinite(logits[token]):
+            continue
+        label = _playable_label(vocabulary[token])
+        if label is not None:
+            candidates.append(label)
+        if len(candidates) == SUGGESTION_COUNT:
+            break
+    return candidates

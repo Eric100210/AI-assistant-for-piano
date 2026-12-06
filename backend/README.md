@@ -8,6 +8,7 @@ the web interface through a FastAPI API.
 - **Python ≥ 3.10**, `setuptools` packaging (`src/` layout)
 - **FastAPI** + **uvicorn** for the HTTP layer
 - **basic-pitch** / **pychord** for audio analysis and chord detection
+- **ONNX Runtime** / **ChordSeqAI** for next-chord suggestions
 - **LangChain** + **Chroma** + **Ollama** for the RAG
 
 ## Getting started
@@ -27,6 +28,19 @@ musaic-api
 ```
 
 Interactive API documentation: <http://localhost:8000/docs>.
+
+## ChordSeqAI
+
+The Python package includes both ONNX exports and the chord vocabulary. MusAIc
+uses `transformer_small.onnx` by default. Setting either `MUSAIC_CHORD_GENRE` or
+`MUSAIC_CHORD_DECADE` selects `conditional_small.onnx`.
+
+```bash
+MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
+```
+
+Decades run from 1950 through 2020. The outputs are ranked suggestions based on
+the final confirmed chord sequence. [ChordSeqAI model documentation](https://chordseqai.com/wiki/technical/models)
 
 ## Useful commands
 

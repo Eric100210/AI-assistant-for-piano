@@ -20,6 +20,7 @@ dependencies = [
     "soundfile>=0.12.1",
     "pretty-midi>=0.2.0",
     "numpy",
+    "onnxruntime>=1.17",
     "pychord",
 ]
 
@@ -38,7 +39,7 @@ api = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-musaic = ["engine/progressions.json"]
+musaic = ["engine/progressions.json", "engine/chordseqai_assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
