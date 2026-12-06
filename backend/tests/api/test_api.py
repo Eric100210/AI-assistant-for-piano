@@ -111,6 +111,61 @@ def test_analyze_accepts_a_recording_without_notes(monkeypatch: pytest.MonkeyPat
     assert result["suggestion"]["candidates"] == []
 
 
+def test_correct_analysis_recomputes_degrees_and_suggestions() -> None:
+    analysis = {
+        "fileName": "recording.wav",
+        "keyRoot": "C",
+        "keyMode": "major",
+        "keyStatus": "tentative",
+        "alternativeKey": "Am",
+        "progression": [
+            {"chord": "C", "degree": "I", "start": 0, "end": 1},
+            {"chord": "Am", "degree": "vi", "start": 1, "end": 2},
+            {"chord": None, "degree": None, "start": 2.2, "end": 3.5},
+        ],
+        "suggestion": {"candidates": [], "rationale": "Unclear ending."},
+    }
+
+    response = client.post(
+        "/api/analyze/correct", json={"analysis": analysis, "index": 2, "chord": "f/a"}
+    )
+    assert response.status_code == 200
+    corrected = response.json()
+    assert corrected["progression"][:2] == analysis["progression"][:2]
+    assert corrected["progression"][2] == {
+        "chord": "F/A", "degree": "IV", "start": 2.2, "end": 3.5,
+    }
+    assert corrected["keyStatus"] == "tentative"
+    assert corrected["alternativeKey"] == "Am"
+    assert [candidate["chord"] for candidate in corrected["suggestion"]["candidates"]] == ["G"]
+
+    response = client.post(
+        "/api/analyze/correct", json={"analysis": corrected, "index": 2, "chord": None}
+    )
+    assert response.status_code == 200
+    assert response.json()["progression"] == analysis["progression"]
+    assert response.json()["suggestion"]["candidates"] == []
+
+
+@pytest.mark.parametrize(("index", "chord"), [(0, "unknown"), (0, "C/4"), (-1, "C"), (1, "C")])
+def test_correct_analysis_rejects_bad_chord_or_index(index: int, chord: str) -> None:
+    response = client.post(
+        "/api/analyze/correct",
+        json={
+            "index": index,
+            "chord": chord,
+            "analysis": {
+                "fileName": "recording.wav",
+                "keyRoot": None,
+                "keyMode": None,
+                "progression": [{"chord": "C", "degree": None, "start": 0, "end": 1}],
+                "suggestion": {"candidates": [], "rationale": "Undetermined key."},
+            },
+        },
+    )
+    assert response.status_code == 422
+
+
 def test_chat_passes_analysis_into_rag(monkeypatch: pytest.MonkeyPatch) -> None:
     import json
     from collections.abc import Sequence

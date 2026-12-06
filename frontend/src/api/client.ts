@@ -1,4 +1,4 @@
-import type { Analysis, ChatMessage } from "../types";
+import type { Analysis, ChatMessage, ChordCorrection } from "../types";
 
 // =============================================================================
 // Client API
@@ -47,6 +47,22 @@ export async function analyzeAudio(file: File): Promise<Analysis> {
     throw new Error(
       "Analysis server unreachable. Start the MusAIc API on port 8000.",
     );
+  }
+
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as Analysis;
+}
+
+export async function correctChord(correction: ChordCorrection): Promise<Analysis> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/analyze/correct`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(correction),
+    });
+  } catch {
+    throw new Error("Analysis server unreachable. Try saving again.");
   }
 
   if (!res.ok) throw new Error(await errorMessage(res));

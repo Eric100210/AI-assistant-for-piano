@@ -49,6 +49,14 @@ class Analysis(BaseModel):
     suggestion: Suggestion
 
 
+class ChordCorrection(BaseModel):
+    """Replace the label of an existing harmonic segment."""
+
+    analysis: Analysis
+    index: int = Field(ge=0)
+    chord: str | None = Field(max_length=32)
+
+
 class ChatMessage(BaseModel):
     """A message in the conversation with the theory assistant."""
 

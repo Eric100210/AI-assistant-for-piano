@@ -1,12 +1,14 @@
 """Shared analysis of piano recordings for the CLI and the API."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from musaic.audio.chord_detector import detect_chords
+from musaic.audio.chord_detector import ChordSegment, detect_chords
 from musaic.audio.transcriber import transcribe_audio
 from musaic.engine.musical_engine import (
+    KeyEstimate,
     MatchKind,
     ProgressionMode,
     chord_degrees,
@@ -46,9 +48,19 @@ class RecordingAnalysis:
 def analyze_recording(audio_path: str | Path) -> RecordingAnalysis:
     notes = transcribe_audio(audio_path)
     key_estimate = estimate_key(note["pitch"] for note in notes)
+    return analyze_progression(detect_chords(notes), key_estimate)
+
+
+def analyze_progression(
+    segments: Sequence[ChordSegment], key_estimate: KeyEstimate
+) -> RecordingAnalysis:
+    """Derive degrees and suggestions from timed chords."""
     key = key_estimate.key
-    segments = detect_chords(notes)
-    labeled = (segment for segment in segments if segment["chord"] is not None)
+    labeled = (
+        {"chord": chord.partition("/")[0]}
+        for segment in segments
+        if (chord := segment["chord"]) is not None
+    )
     degrees = chord_degrees(key, labeled) if key else iter(())
     progression = [
         DetectedChord(

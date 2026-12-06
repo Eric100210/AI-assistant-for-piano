@@ -4,15 +4,20 @@ from pathlib import Path
 from typing import Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from pychord import Chord
 
 from musaic.api.schemas import (
     Analysis,
     ChatMessage,
+    ChordCorrection,
     ChordEvent,
     DetectedChord,
     Suggestion,
 )
-from musaic.pipeline import analyze_recording
+from musaic.audio.chord_detector import ChordSegment
+from musaic.config import SEMIS
+from musaic.engine.musical_engine import KeyEstimate, enharmonic_to_sharp
+from musaic.pipeline import RecordingAnalysis, analyze_progression, analyze_recording
 
 
 def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
@@ -33,7 +38,47 @@ def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
 
 
 def analyze_audio(audio_path: Path, file_name: str) -> Analysis:
-    result = analyze_recording(audio_path)
+    return _build_analysis(analyze_recording(audio_path), file_name)
+
+
+def correct_chord(correction: ChordCorrection) -> Analysis:
+    analysis = correction.analysis
+    if correction.index >= len(analysis.progression):
+        raise ValueError("This chord segment is no longer available.")
+
+    chord = correction.chord
+    if chord is not None:
+        chord = chord.strip().replace("♭", "b").replace("♯", "#")
+        symbol, slash, bass = chord.partition("/")
+        symbol = symbol[:1].upper() + symbol[1:]
+        bass = bass[:1].upper() + bass[1:]
+        try:
+            parsed = Chord(symbol)
+            if enharmonic_to_sharp(parsed.root) not in SEMIS:
+                raise ValueError("Invalid root.")
+            if slash and enharmonic_to_sharp(bass) not in SEMIS:
+                raise ValueError("Invalid bass note.")
+        except ValueError as error:
+            raise ValueError("Enter a chord symbol such as Am, Bb7 or C/E.") from error
+        chord = symbol + slash + bass
+
+    key = None
+    if analysis.keyRoot is not None:
+        root = enharmonic_to_sharp(analysis.keyRoot)
+        if root not in SEMIS:
+            raise ValueError("The estimated key has an invalid root.")
+        key = root + ("m" if analysis.keyMode == "minor" else "")
+
+    segments: list[ChordSegment] = [
+        {"chord": event.chord, "start": event.start, "end": event.end}
+        for event in analysis.progression
+    ]
+    segments[correction.index]["chord"] = chord
+    key_estimate = KeyEstimate(key, analysis.keyStatus, analysis.alternativeKey)
+    return _build_analysis(analyze_progression(segments, key_estimate), analysis.fileName)
+
+
+def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
     key_root, key_mode = _parse_key(result.key) if result.key else (None, None)
     candidates = [
         ChordEvent(
@@ -63,6 +108,8 @@ def analyze_audio(audio_path: Path, file_name: str) -> Analysis:
         rationale = "No chords were detected in this recording."
     elif result.progression[-1].chord is None:
         rationale = "The ending is harmonically unclear, so no continuation was inferred."
+    elif result.key is None:
+        rationale = "The key is undetermined, so no continuation was inferred."
     else:
         rationale = "No sufficiently similar reference progression was found."
 

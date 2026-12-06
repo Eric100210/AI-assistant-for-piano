@@ -174,8 +174,12 @@ def enharmonic_to_sharp(note: str | None) -> str | None: ...
 
 def enharmonic_to_sharp(note: str | None) -> str | None:
     conversion: dict[str | None, str] = {
+        "B#": "C",
+        "Cb": "B",
         "Db": "C#",
+        "E#": "F",
         "Eb": "D#",
+        "Fb": "E",
         "Gb": "F#",
         "Ab": "G#",
         "Bb": "A#",
@@ -199,7 +203,7 @@ def split_chord(chord: object) -> tuple[str, str]:
         root = chord[:2]
         specification = chord[2:]
     else:
-        root = chord[0]
+        root = chord[:1]
         specification = chord[1:]
 
     return root, specification

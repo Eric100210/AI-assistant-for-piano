@@ -74,6 +74,18 @@
   color: var(--text-dim);
 }
 
+.blockHeading,
+.editControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.blockHeading {
+  justify-content: space-between;
+}
+
 /* --------------------------- Progression -------------------------------- */
 .progression {
   display: flex;
@@ -106,6 +118,35 @@
   border-color: currentColor;
   color: var(--text);
   background: rgba(185, 160, 141, 0.14);
+}
+
+.chordChip[aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+.editForm {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.chordInput {
+  width: 9rem;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.editError {
+  color: var(--text);
+  font-size: 13px;
 }
 
 .chordTime {
@@ -184,7 +225,7 @@
   justify-content: flex-end;
 }
 
-.copyButton {
+.actionButton {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -199,12 +240,12 @@
   transition: border-color 0.15s ease;
 }
 
-.copyButton:hover:not(:disabled) {
+.actionButton:hover:not(:disabled) {
   color: var(--text);
   border-color: var(--border-strong);
 }
 
-.copyButton:disabled {
+.actionButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

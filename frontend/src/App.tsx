@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import { analyzeAudio, sendMessage } from "./api/client";
+import { analyzeAudio, correctChord, sendMessage } from "./api/client";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { AnalyzingPanel } from "./components/AnalyzingPanel";
 import { AppHeader } from "./components/AppHeader";
@@ -67,6 +67,13 @@ export default function App(): JSX.Element {
     } finally {
       setIsAnalyzing(false);
     }
+  }
+
+  async function handleCorrectChord(index: number, chord: string | null): Promise<Analysis> {
+    if (!recording) throw new Error("Select a recording to edit its chords.");
+    const updated = await correctChord({ analysis: recording.analysis, index, chord });
+    setRecording((current) => current === recording ? { ...current, analysis: updated } : current);
+    return updated;
   }
 
   async function handleSend(query: string): Promise<void> {
@@ -154,7 +161,11 @@ export default function App(): JSX.Element {
 
         {recording ? (
           <div ref={workspaceRef} className={styles.workspace}>
-            <AnalysisPanel analysis={recording.analysis} file={recording.file} />
+            <AnalysisPanel
+              analysis={recording.analysis}
+              file={recording.file}
+              onCorrectChord={handleCorrectChord}
+            />
             <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
           </div>
         ) : null}

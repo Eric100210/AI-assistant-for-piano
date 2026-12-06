@@ -45,6 +45,12 @@ export interface Analysis {
   };
 }
 
+export interface ChordCorrection {
+  analysis: Analysis;
+  index: number;
+  chord: string | null;
+}
+
 /** Rôles possibles d'un message de chat. */
 export type ChatRole = "user" | "assistant";
 

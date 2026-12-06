@@ -8,16 +8,58 @@ import styles from "./AnalysisPanel.module.css";
 interface AnalysisPanelProps {
   analysis: Analysis;
   file: File;
+  onCorrectChord: (index: number, chord: string | null) => Promise<Analysis>;
 }
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
-export function AnalysisPanel({ analysis, file }: AnalysisPanelProps): JSX.Element {
+export function AnalysisPanel({ analysis, file, onCorrectChord }: AnalysisPanelProps): JSX.Element {
   const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion } = analysis;
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioUrl, setAudioUrl] = useState<string>();
   const [duration, setDuration] = useState<number>();
   const [activeIndex, setActiveIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [editIndex, setEditIndex] = useState<number | null>(null);
+  const [chordDraft, setChordDraft] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [editError, setEditError] = useState<string>();
+  const [editStatus, setEditStatus] = useState("");
+  const chordInput = useRef<HTMLInputElement>(null);
+  const editedEvent = editIndex === null ? undefined : progression[editIndex];
+  const proposedChord = chordDraft.trim() || null;
+
+  useEffect(() => {
+    if (editIndex !== null) {
+      chordInput.current?.focus();
+      chordInput.current?.select();
+    }
+  }, [editIndex]);
+
+  function editChord(index: number): void {
+    if (index === editIndex) return;
+    setEditIndex(index);
+    setChordDraft(progression[index].chord ?? "");
+    setEditError(undefined);
+    setEditStatus("");
+  }
+
+  async function saveChord(): Promise<void> {
+    if (editIndex === null || isSaving || proposedChord === editedEvent?.chord) return;
+    setIsSaving(true);
+    setEditError(undefined);
+    setEditStatus("");
+    try {
+      const updated = await onCorrectChord(editIndex, proposedChord);
+      setChordDraft(updated.progression[editIndex].chord ?? "");
+      setEditStatus("Chord updated.");
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : "The chord could not be saved.");
+    } finally {
+      setIsSaving(false);
+      chordInput.current?.focus();
+    }
+  }
+
   const highlightAt = useCallback((time: number): void => {
     setActiveIndex(progression.findIndex((event) => time >= event.start && time < event.end));
   }, [progression]);
@@ -106,7 +148,19 @@ export function AnalysisPanel({ analysis, file }: AnalysisPanelProps): JSX.Eleme
 
         {/* --------------------------- Progression ---------------------------- */}
         <div className={styles.block}>
-          <span className={styles.blockLabel}>Background harmony</span>
+          <div className={styles.blockHeading}>
+            <span className={styles.blockLabel}>Background harmony</span>
+            {progression.length > 0 && (
+              <button
+                type="button"
+                className={styles.actionButton}
+                disabled={isSaving}
+                onClick={() => editIndex === null ? editChord(Math.max(0, activeIndex)) : setEditIndex(null)}
+              >
+                {editIndex === null ? "Edit chords" : "Done"}
+              </button>
+            )}
+          </div>
           <audio
             ref={audioRef}
             className={styles.player}
@@ -126,9 +180,11 @@ export function AnalysisPanel({ analysis, file }: AnalysisPanelProps): JSX.Eleme
             onError={() => setPlaybackError("This audio format could not be played in your browser.")}
           />
           {playbackError ? <p role="status" className={styles.keyMode}>{playbackError}</p> : null}
-          {progression.length > 0 && duration !== undefined && (
+          {progression.length > 0 && (editIndex !== null || duration !== undefined) && (
             <span className={styles.keyMode}>
-              Select a passage to start there. Passing notes remain audible during playback.
+              {editIndex === null
+                ? "Select a passage to start there. Passing notes remain audible during playback."
+                : "Select the chord or unclear passage you want to correct."}
             </span>
           )}
           <div className={styles.progression}>
@@ -138,12 +194,57 @@ export function AnalysisPanel({ analysis, file }: AnalysisPanelProps): JSX.Eleme
                 event={event}
                 index={index}
                 active={index === activeIndex}
-                canPlay={duration !== undefined}
-                onPlay={playFrom}
+                selected={editIndex === null ? undefined : index === editIndex}
+                disabled={editIndex === null ? duration === undefined : isSaving}
+                onSelect={() => editIndex === null ? playFrom(event.start) : editChord(index)}
               />
             ))}
             {progression.length === 0 ? <span>No chords detected</span> : null}
           </div>
+          {editedEvent && (
+            <form
+              className={styles.editForm}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveChord();
+              }}
+            >
+              <label htmlFor="chord-correction">
+                Chord at {formatTime(editedEvent.start)}
+              </label>
+              <div className={styles.editControls}>
+                <input
+                  id="chord-correction"
+                  className={styles.chordInput}
+                  ref={chordInput}
+                  value={chordDraft}
+                  onChange={(event) => {
+                    setChordDraft(event.target.value);
+                    setEditError(undefined);
+                    setEditStatus("");
+                  }}
+                  aria-describedby="chord-correction-hint"
+                  aria-invalid={editError ? true : undefined}
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={32}
+                  readOnly={isSaving}
+                />
+                <button
+                  type="submit"
+                  className={styles.actionButton}
+                  disabled={isSaving || proposedChord === editedEvent.chord}
+                >
+                  {isSaving ? "Saving…" : "Save chord"}
+                </button>
+              </div>
+              <span id="chord-correction-hint" className={styles.keyMode}>
+                Enter a chord such as Am, Bb7 or C/E. Leave blank for unclear harmony.
+              </span>
+              {editError && <p className={styles.editError} role="alert">{editError}</p>}
+              <span className={styles.keyMode} role="status">{editStatus}</span>
+            </form>
+          )}
           {isPlaying && activeIndex === -1 && progression.length > 0 && (
             <span className={styles.keyMode}>No sustained harmony identified here.</span>
           )}
@@ -170,7 +271,7 @@ export function AnalysisPanel({ analysis, file }: AnalysisPanelProps): JSX.Eleme
         <div className={styles.copyRow}>
           <button
             type="button"
-            className={`${styles.copyButton} ${copied ? styles.copied : ""}`}
+            className={`${styles.actionButton} ${copied ? styles.copied : ""}`}
             onClick={copyProgression}
             disabled={progression.every((event) => event.chord === null)}
           >
@@ -223,11 +324,12 @@ interface ChordChipProps {
   event: DetectedChord;
   index: number;
   active: boolean;
-  canPlay: boolean;
-  onPlay: (start: number) => void;
+  selected?: boolean;
+  disabled: boolean;
+  onSelect: () => void;
 }
 
-function ChordChip({ event, index, active, canPlay, onPlay }: ChordChipProps): JSX.Element {
+function ChordChip({ event, index, active, selected, disabled, onSelect }: ChordChipProps): JSX.Element {
   return (
     <>
       {index > 0 ? (
@@ -238,9 +340,10 @@ function ChordChip({ event, index, active, canPlay, onPlay }: ChordChipProps): J
       <button
         type="button"
         className={event.chord === null ? `${styles.chordChip} ${styles.uncertainChip}` : styles.chordChip}
-        disabled={!canPlay}
+        disabled={disabled}
         aria-current={active || undefined}
-        onClick={() => onPlay(event.start)}
+        aria-pressed={selected}
+        onClick={onSelect}
       >
         {event.degree ? <span className={styles.chordDegree}>{event.degree}</span> : null}
         <span className={styles.chordName}>{event.chord ?? "Unclear harmony"}</span>
