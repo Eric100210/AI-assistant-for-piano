@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Analysis, ChordEdit, DetectedChord } from "../types";
 import { Activity, Check, Copy, Sparkles } from "./Icons";
@@ -7,13 +7,18 @@ import styles from "./AnalysisPanel.module.css";
 
 interface AnalysisPanelProps {
   analysis: Analysis;
-  file: File;
+  file?: File;
   onChordEdit: (edit: ChordEdit) => Promise<Analysis>;
 }
+
+type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
 export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProps): JSX.Element {
   const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion } = analysis;
+  const timedChords = useMemo(() => progression.filter(
+    (event): event is TimedChord => event.start !== null && event.end !== null,
+  ), [progression]);
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioUrl, setAudioUrl] = useState<string>();
   const [duration, setDuration] = useState<number>();
@@ -25,9 +30,9 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   const [editError, setEditError] = useState<string>();
   const [editStatus, setEditStatus] = useState("");
   const chordInput = useRef<HTMLInputElement>(null);
-  const editedEvent = editing?.action === "correct" ? progression[editing.index] : undefined;
+  const editedEvent = editing?.action === "correct" ? timedChords[editing.index] : undefined;
   const insertTimes = editing?.action === "insert"
-    ? insertionTimes(progression, editing.index, duration)
+    ? insertionTimes(timedChords, editing.index, duration)
     : undefined;
   const proposedChord = chordDraft.trim() || null;
   const canSave = insertTimes ? proposedChord !== null : proposedChord !== editedEvent?.chord;
@@ -42,7 +47,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   function editChord(action: "correct" | "insert", index: number): void {
     if (action === editing?.action && index === editing.index) return;
     setEditing({ action, index });
-    setChordDraft(action === "correct" ? progression[index].chord ?? "" : "");
+    setChordDraft(action === "correct" ? timedChords[index].chord ?? "" : "");
     setEditError(undefined);
     setEditStatus("");
   }
@@ -79,8 +84,8 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   }
 
   const highlightAt = useCallback((time: number): void => {
-    setActiveIndex(progression.findIndex((event) => time >= event.start && time < event.end));
-  }, [progression]);
+    setActiveIndex(timedChords.findIndex((event) => time >= event.start && time < event.end));
+  }, [timedChords]);
 
   useEffect(() => {
     if (audioRef.current) highlightAt(audioRef.current.currentTime);
@@ -100,6 +105,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   const [playbackError, setPlaybackError] = useState<string>();
 
   useEffect(() => {
+    if (!file) return;
     const url = URL.createObjectURL(file);
     setAudioUrl(url);
     return () => URL.revokeObjectURL(url);
@@ -133,9 +139,9 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
 
   function addChordButton(index: number): JSX.Element {
     let label = `Add chord between segments ${index} and ${index + 1}`;
-    if (progression.length === 0) label = "Add the first chord";
+    if (timedChords.length === 0) label = "Add the first chord";
     else if (index === 0) label = "Add chord before the first chord";
-    else if (index === progression.length) label = "Add chord after the last chord";
+    else if (index === timedChords.length) label = "Add chord after the last chord";
 
     return (
       <button
@@ -192,10 +198,10 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
         </div>
 
         {/* --------------------------- Progression ---------------------------- */}
-        <div className={styles.block}>
+        {file && <div className={styles.block}>
           <div className={styles.blockHeading}>
             <span className={styles.blockLabel}>Background harmony</span>
-            {(progression.length > 0 || editing !== null) && (
+            {(timedChords.length > 0 || editing !== null) && (
               <button
                 type="button"
                 className={styles.actionButton}
@@ -225,7 +231,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
             onError={() => setPlaybackError("This audio format could not be played in your browser.")}
           />
           {playbackError ? <p role="status" className={styles.keyMode}>{playbackError}</p> : null}
-          {progression.length > 0 && (editing !== null || duration !== undefined) && (
+          {timedChords.length > 0 && (editing !== null || duration !== undefined) && (
             <span className={styles.keyMode}>
               {editing === null
                 ? "Select a passage to start there. Passing notes remain audible during playback."
@@ -233,7 +239,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
             </span>
           )}
           <div className={styles.progression}>
-            {progression.map((event, index) => (
+            {timedChords.map((event, index) => (
               <div className={styles.chordSlot} key={`${event.start}-${index}`}>
                 {addChordButton(index)}
                 <ChordChip
@@ -243,10 +249,10 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                   disabled={editing === null ? duration === undefined : isSaving}
                   onSelect={() => editing === null ? playFrom(event.start) : editChord("correct", index)}
                 />
-                {index === progression.length - 1 && addChordButton(progression.length)}
+                {index === timedChords.length - 1 && addChordButton(timedChords.length)}
               </div>
             ))}
-            {progression.length === 0 && (
+            {timedChords.length === 0 && (
               <div className={styles.chordSlot}>
                 {addChordButton(0)}
                 <span>No chords detected</span>
@@ -330,10 +336,23 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
               <span className={styles.keyMode} role="status">{editStatus}</span>
             </form>
           )}
-          {isPlaying && activeIndex === -1 && progression.length > 0 && (
+          {isPlaying && activeIndex === -1 && timedChords.length > 0 && (
             <span className={styles.keyMode}>No sustained harmony identified here.</span>
           )}
-        </div>
+        </div>}
+        {!file && (
+          <div className={styles.block}>
+            <span className={styles.blockLabel}>Your progression</span>
+            <ol className={styles.progression} aria-label="Analyzed progression">
+              {progression.map(({ chord, degree }, index) => (
+                <li className={styles.chordChip} key={`${index}-${chord}`}>
+                  {degree && <span className={styles.chordDegree}>{degree}</span>}
+                  <span>{chord}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
 
         {/* ----------------------------- Tonalité ----------------------------- */}
         <div className={styles.keyCard}>
@@ -406,7 +425,7 @@ function formatTime(seconds: number): string {
 }
 
 function insertionTimes(
-  progression: DetectedChord[], index: number, duration: number | undefined,
+  progression: TimedChord[], index: number, duration: number | undefined,
 ): { start: number; end: number } {
   const previous = progression[index - 1];
   const following = progression[index];
@@ -419,7 +438,7 @@ function insertionTimes(
 }
 
 interface ChordChipProps {
-  event: DetectedChord;
+  event: TimedChord;
   active: boolean;
   selected?: boolean;
   disabled: boolean;

@@ -2,7 +2,7 @@
 
 An AI assistant for piano improvisation and composition. It combines a RAG system built on my music theory resources with audio analysis that recognizes played chords and suggests suitable chord sequences for improvisation.
 
-Audio analysis identifies the chords being played, ChordSeqAI suggests the next chords, and the RAG can explain their musical effect or offer variations.
+Choose Audio to detect chords from a recording, or Manual to enter a progression from the searchable chord library. ChordSeqAI suggests the next chords in either mode, and the RAG can explain their musical effect or offer variations.
 
 ## Known challenges
 
@@ -108,6 +108,8 @@ Then open <http://localhost:8000/docs> for the interactive API documentation.
 | --- | --- |
 | `GET  /api/health`  | health check |
 | `POST /api/analyze` | upload an audio file → `Analysis` (key, chords, suggestion) |
+| `GET /api/chords` | list manual chord options and their alternate spellings |
+| `POST /api/analyze/manual` | analyze a list of chord symbols and suggest a continuation |
 | `POST /api/chat`    | ask a theory question (RAG), stateless: the frontend sends the history and recording analysis |
 
 ### Run the app locally

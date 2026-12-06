@@ -1,6 +1,7 @@
 """Predict the next chord with ChordSeqAI's local ONNX exports."""
 
 import ast
+import re
 from collections.abc import Sequence
 from functools import lru_cache
 
@@ -9,7 +10,7 @@ import onnxruntime as ort
 from onnxruntime.capi import onnxruntime_pybind11_state as ort_errors
 from pychord import Chord
 
-from musaic.config import CHORDSEQAI_ASSETS, CHORDSEQAI_DECADE, CHORDSEQAI_GENRE
+from musaic.config import CHORDSEQAI_ASSETS, CHORDSEQAI_DECADE, CHORDSEQAI_GENRE, SEMIS
 from musaic.engine.tonality import enharmonic_to_sharp, split_bass, split_chord
 
 CONTEXT_SIZE = 256
@@ -27,6 +28,8 @@ QUALITY_ALIASES = {
     "maj": "", "M": "", "min": "m", "-": "m", "M7": "maj7",
     "m7b5": "m7-5", "sus": "sus4", "°": "dim", "°7": "dim7", "69": "6/9",
 }
+FLAT_SPELLINGS = {"A#": "Bb", "C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab"}
+SINGLE_NOTE = re.compile(r"[A-G]#?3")
 
 
 class ChordModelError(RuntimeError):
@@ -58,6 +61,56 @@ def _session(conditional: bool) -> ort.InferenceSession:
     )
 
 
+@lru_cache(maxsize=1)
+def chord_catalog() -> tuple[tuple[str, ...], ...]:
+    """Group chord spellings by token for manual selection."""
+    vocabulary, _ = _manual_vocabulary()
+
+    groups = []
+    for labels in vocabulary.values():
+        if SINGLE_NOTE.fullmatch(labels[0]):
+            continue
+        primary = _playable_label(labels) or labels[0]
+        aliases = dict.fromkeys((primary, *labels))
+        for label in labels:
+            symbol, bass = split_bass(label)
+            root, quality = split_chord(symbol)
+            if quality == "m7-5":
+                quality = "m7b5"
+            flat_label = FLAT_SPELLINGS.get(root, root) + quality
+            if bass is not None:
+                flat_label += "/" + FLAT_SPELLINGS.get(bass, bass)
+            aliases[flat_label] = None
+        groups.append(tuple(aliases))
+
+    def chord_order(group: tuple[str, ...]) -> tuple[int, int, str]:
+        root, _ = split_chord(group[0])
+        pitch = enharmonic_to_sharp(root)
+        return (SEMIS.index(pitch) if pitch in SEMIS else len(SEMIS), len(group[0]), group[0])
+
+    return tuple(sorted(groups, key=chord_order))
+
+
+def manual_chords(progression: Sequence[str]) -> list[str]:
+    """Validate visible chord symbols before using them as model input."""
+    _, tokens = _manual_vocabulary()
+    chords = []
+    for symbol in progression:
+        label = symbol.strip().replace("♭", "b").replace("♯", "#")
+        label = label[:1].upper() + label[1:]
+        if SINGLE_NOTE.fullmatch(label) or _chord_token(label, tokens) is None:
+            raise ValueError(f"Choose a chord from the library for {symbol!r}.")
+        chords.append(label)
+    return chords
+
+
+def _manual_vocabulary() -> tuple[dict[int, list[str]], dict[str, int]]:
+    try:
+        return _vocabulary()
+    except (OSError, SyntaxError, ValueError) as error:
+        raise ChordModelError("The chord library could not be loaded.") from error
+
+
 def _style() -> np.ndarray | None:
     if not CHORDSEQAI_GENRE and not CHORDSEQAI_DECADE:
         return None
@@ -79,12 +132,13 @@ def _chord_token(chord: str, tokens: dict[str, int]) -> int | None:
 
     symbol, bass = split_bass(chord)
     root, quality = split_chord(symbol)
-    symbol = str(enharmonic_to_sharp(root)) + QUALITY_ALIASES.get(quality, quality)
-    if bass is not None:
-        inversion = f"{symbol}/{enharmonic_to_sharp(bass)}"
+    root = enharmonic_to_sharp(root)
+    symbols = (f"{root}{quality}", f"{root}{QUALITY_ALIASES.get(quality, quality)}")
+    for symbol in symbols:
+        inversion = f"{symbol}/{enharmonic_to_sharp(bass)}" if bass is not None else symbol
         if inversion in tokens:
             return tokens[inversion]
-    return tokens.get(symbol)
+    return next((tokens[symbol] for symbol in symbols if symbol in tokens), None)
 
 
 def _playable_label(labels: Sequence[str]) -> str | None:

@@ -17,8 +17,14 @@ from musaic.api.schemas import (
 )
 from musaic.audio.chord_detector import ChordSegment
 from musaic.config import SEMIS
+from musaic.engine.chordseqai import manual_chords
 from musaic.engine.tonality import KeyEstimate, enharmonic_to_sharp
-from musaic.pipeline import RecordingAnalysis, analyze_progression, analyze_recording
+from musaic.pipeline import (
+    RecordingAnalysis,
+    analyze_manual_progression,
+    analyze_progression,
+    analyze_recording,
+)
 
 
 def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
@@ -40,6 +46,10 @@ def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
 
 def analyze_audio(audio_path: Path, file_name: str) -> Analysis:
     return _build_analysis(analyze_recording(audio_path), file_name)
+
+
+def analyze_manual(chords: list[str]) -> Analysis:
+    return _build_analysis(analyze_manual_progression(manual_chords(chords)), "Manual progression")
 
 
 def correct_chord(correction: ChordCorrection) -> Analysis:
@@ -104,10 +114,12 @@ def _normalize_chord(chord: str) -> str:
 
 
 def _chord_segments(analysis: Analysis) -> list[ChordSegment]:
-    return [
-        {"chord": event.chord, "start": event.start, "end": event.end}
-        for event in analysis.progression
-    ]
+    segments: list[ChordSegment] = []
+    for event in analysis.progression:
+        if event.start is None or event.end is None:
+            raise ValueError("This edit requires a timed recording.")
+        segments.append({"chord": event.chord, "start": event.start, "end": event.end})
+    return segments
 
 
 def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> Analysis:

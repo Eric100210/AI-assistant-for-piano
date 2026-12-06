@@ -2,14 +2,16 @@ import { Activity } from "./Icons";
 import { Panel } from "./Panel";
 import styles from "./AnalyzingPanel.module.css";
 
-/** Panneau de chargement affiché pendant l'analyse du fichier audio. */
-export function AnalyzingPanel(): JSX.Element {
+/** Panneau de chargement affiché pendant l'analyse. */
+export function AnalyzingPanel({ manual }: { manual: boolean }): JSX.Element {
   return (
     <Panel
       step="2"
       icon={<Activity width={19} height={19} />}
       title="Analyzing"
-      subtitle="Transcribing, recognizing chords, finding what comes next…"
+      subtitle={manual
+        ? "Finding what comes next in your progression…"
+        : "Transcribing, recognizing chords, finding what comes next…"}
     >
       <div className={styles.loading}>
         <span className={styles.spinner} aria-hidden />

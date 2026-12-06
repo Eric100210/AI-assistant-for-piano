@@ -1,13 +1,14 @@
-"""Audio analysis route."""
+"""Audio and manual progression analysis routes."""
 
 import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from musaic.api.schemas import Analysis, ChordCorrection, ChordInsertion
-from musaic.api.services import analyze_audio, correct_chord, insert_chord
+from musaic.api.schemas import Analysis, ChordCorrection, ChordInsertion, ManualProgression
+from musaic.api.services import analyze_audio, analyze_manual, correct_chord, insert_chord
 from musaic.audio.transcriber import AudioDecodeError
+from musaic.engine.chordseqai import ChordModelError, chord_catalog
 
 router = APIRouter(tags=["analysis"])
 
@@ -54,6 +55,26 @@ def analyze(file: UploadFile = File(...)) -> Analysis:
             return analyze_audio(audio_path, file_name=file.filename or audio_path.name)
         except AudioDecodeError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.get("/chords")
+def list_chords() -> tuple[tuple[str, ...], ...]:
+    """List selectable chords and their alternate spellings."""
+    try:
+        return chord_catalog()
+    except ChordModelError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@router.post("/analyze/manual", response_model=Analysis)
+def analyze_manual_input(progression: ManualProgression) -> Analysis:
+    """Analyze the pianist's selected chord symbols."""
+    try:
+        return analyze_manual(progression.chords)
+    except ChordModelError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @router.post("/analyze/correct", response_model=Analysis)

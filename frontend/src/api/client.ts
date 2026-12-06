@@ -1,4 +1,4 @@
-import type { Analysis, ChatMessage, ChordEdit } from "../types";
+import type { Analysis, ChatMessage, ChordEdit, ManualProgression } from "../types";
 
 // =============================================================================
 // Client API
@@ -32,7 +32,7 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 /** Analyse un fichier audio et renvoie le résultat (tonalité, accords, suite). */
-export async function analyzeAudio(file: File): Promise<Analysis> {
+export async function analyzeAudio(file: File, signal?: AbortSignal): Promise<Analysis> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("Audio files must be 25 MB or smaller.");
   }
@@ -42,13 +42,30 @@ export async function analyzeAudio(file: File): Promise<Analysis> {
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/analyze`, { method: "POST", body: form });
+    res = await fetch(`${API_BASE}/analyze`, { method: "POST", body: form, signal });
   } catch {
     throw new Error(
       "Analysis server unreachable. Start the MusAIc API on port 8000.",
     );
   }
 
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as Analysis;
+}
+
+export async function loadChordCatalog(signal: AbortSignal): Promise<string[][]> {
+  const res = await fetch(`${API_BASE}/chords`, { signal });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as string[][];
+}
+
+export async function analyzeManual(progression: ManualProgression, signal: AbortSignal): Promise<Analysis> {
+  const res = await fetch(`${API_BASE}/analyze/manual`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(progression),
+    signal,
+  });
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as Analysis;
 }

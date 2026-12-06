@@ -20,11 +20,11 @@ export interface ChordEvent {
 export interface DetectedChord {
   chord: string | null;
   degree: string | null;
-  start: number;
-  end: number;
+  start: number | null;
+  end: number | null;
 }
 
-/** Résultat complet d'une analyse audio. */
+/** Résultat complet d'une analyse audio ou manuelle. */
 export interface Analysis {
   /** Nom du fichier analysé. */
   fileName: string;
@@ -59,6 +59,10 @@ export interface ChordInsertion extends ChordCorrection {
 }
 
 export type ChordEdit = Omit<ChordCorrection, "analysis"> | Omit<ChordInsertion, "analysis">;
+
+export interface ManualProgression {
+  chords: string[];
+}
 
 /** Rôles possibles d'un message de chat. */
 export type ChatRole = "user" | "assistant";

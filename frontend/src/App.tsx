@@ -1,24 +1,26 @@
 import { useRef, useState } from "react";
 
-import { analyzeAudio, saveChordEdit, sendMessage } from "./api/client";
+import { analyzeAudio, analyzeManual, saveChordEdit, sendMessage } from "./api/client";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { AnalyzingPanel } from "./components/AnalyzingPanel";
 import { AppHeader } from "./components/AppHeader";
 import { ChatPanel } from "./components/ChatPanel";
+import { ManualPanel } from "./components/ManualPanel";
 import { UploadPanel } from "./components/UploadPanel";
 import type { Analysis, ChatMessage, ChordEdit } from "./types";
 import styles from "./App.module.css";
 
 let messageCounter = 0;
+type InputMode = "audio" | "manual";
 function nextMessageId(): string {
   messageCounter += 1;
   return `m-${messageCounter}`;
 }
 
-function welcomeMessage(analysis: Analysis): ChatMessage {
-  const content = analysis.progression.every((event) => event.chord === null)
+function welcomeMessage(analysis: Analysis, file?: File): ChatMessage {
+  const content = file && analysis.progression.every((event) => event.chord === null)
     ? "I found no clear chords in this recording. You can still ask me a music theory question."
-    : "Ask me about the detected progression or what you could play next.";
+    : "Ask me about your progression or what you could play next.";
   return {
     id: nextMessageId(),
     role: "assistant",
@@ -26,53 +28,57 @@ function welcomeMessage(analysis: Analysis): ChatMessage {
   };
 }
 
-/**
- * Point d'entrée de l'interface.
- *
- * Le parcours : tant qu'aucun fichier n'est déposé, seuls le hero et la zone
- * d'import sont affichés. Dès qu'un audio est choisi, on lance l'analyse puis
- * on révèle les panneaux « Analyse » et « Assistant MusAIc ».
- *
- * Les appels réseau passent par `src/api/client.ts` (API FastAPI, proxyfée par
- * le serveur de dev Vite sur `/api`).
- */
 export default function App(): JSX.Element {
-  const [recording, setRecording] = useState<{ analysis: Analysis; file: File } | null>(null);
-  const analysis = recording?.analysis;
+  const [mode, setMode] = useState<InputMode | null>(null);
+  const [manualChords, setManualChords] = useState<string[]>([]);
+  const [result, setResult] = useState<{ analysis: Analysis; file?: File } | null>(null);
+  const analysis = result?.analysis;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pendingAnalysis = useRef<AbortController | null>(null);
   const pendingChat = useRef<AbortController | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
 
-  async function handleFileSelected(file: File): Promise<void> {
+  async function runAnalysis(
+    request: (signal: AbortSignal) => Promise<Analysis>, file?: File,
+  ): Promise<void> {
+    pendingAnalysis.current?.abort();
+    const controller = new AbortController();
+    pendingAnalysis.current = controller;
     clearChat();
     setError(null);
-    setSelectedFileName(file.name);
-    setRecording(null);
+    setSelectedFileName(file?.name ?? null);
+    setResult(null);
     setIsAnalyzing(true);
 
     try {
-      const result = await analyzeAudio(file);
-      setRecording({ analysis: result, file });
-      setMessages([welcomeMessage(result)]);
+      const updated = await request(controller.signal);
+      if (controller.signal.aborted) return;
+      setResult({ analysis: updated, file });
+      setMessages([welcomeMessage(updated, file)]);
       // Amène l'utilisateur vers les résultats une fois le DOM mis à jour.
       requestAnimationFrame(() =>
         workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Analysis failed.");
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : "Analysis failed.");
+      }
     } finally {
-      setIsAnalyzing(false);
+      if (pendingAnalysis.current === controller) {
+        pendingAnalysis.current = null;
+        setIsAnalyzing(false);
+      }
     }
   }
 
   async function handleChordEdit(edit: ChordEdit): Promise<Analysis> {
-    if (!recording) throw new Error("Select a recording to edit its chords.");
-    const updated = await saveChordEdit(recording.analysis, edit);
-    setRecording((current) => current === recording ? { ...current, analysis: updated } : current);
+    if (!result?.file) throw new Error("Select a recording to edit its chords.");
+    const updated = await saveChordEdit(result.analysis, edit);
+    setResult((current) => current === result ? { ...current, analysis: updated } : current);
     return updated;
   }
 
@@ -119,11 +125,19 @@ export default function App(): JSX.Element {
   }
 
   function handleReset(): void {
+    pendingAnalysis.current?.abort();
+    pendingAnalysis.current = null;
     clearChat();
-    setRecording(null);
+    setResult(null);
     setSelectedFileName(null);
     setError(null);
     setIsAnalyzing(false);
+  }
+
+  function chooseMode(next: InputMode): void {
+    if (next === mode) return;
+    handleReset();
+    setMode(next);
   }
 
   return (
@@ -136,8 +150,7 @@ export default function App(): JSX.Element {
             MusAIc: your piano improvisation assistant
           </h1>
           <p className={styles.subtitle}>
-            A short piano clip is enough. MusAIc detects the key and chords, suggests the
-            most natural continuation, and discusses it with you.
+            Upload a short piano clip or enter your chords to find out what you could play next.
           </p>
 
           <ul className={styles.features}>
@@ -148,22 +161,47 @@ export default function App(): JSX.Element {
           </ul>
         </section>
 
-        <UploadPanel
-          onFileSelected={handleFileSelected}
-          selectedFileName={selectedFileName}
-          isAnalyzing={isAnalyzing}
-          onReset={handleReset}
-        />
+        <section className={styles.modePicker} aria-labelledby="input-mode-title">
+          <h2 id="input-mode-title">Choose a mode</h2>
+          <div className={styles.modeChoices}>
+            <button type="button" aria-pressed={mode === "audio"} onClick={() => chooseMode("audio")}>
+              Audio recognition
+            </button>
+            <button type="button" aria-pressed={mode === "manual"} onClick={() => chooseMode("manual")}>
+              Manual
+            </button>
+          </div>
+        </section>
 
-        {error ? <p className={styles.error}>{error}</p> : null}
+        {mode === "audio" && (
+          <UploadPanel
+            onFileSelected={(file) => { void runAnalysis((signal) => analyzeAudio(file, signal), file); }}
+            selectedFileName={selectedFileName}
+            isAnalyzing={isAnalyzing}
+            onReset={handleReset}
+          />
+        )}
+        {mode === "manual" && (
+          <ManualPanel
+            chords={manualChords}
+            onChange={(chords) => {
+              setManualChords(chords);
+              if (result || error) handleReset();
+            }}
+            onAnalyze={() => { void runAnalysis((signal) => analyzeManual({ chords: manualChords }, signal)); }}
+            isAnalyzing={isAnalyzing}
+          />
+        )}
 
-        {isAnalyzing ? <AnalyzingPanel /> : null}
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
 
-        {recording ? (
+        {isAnalyzing ? <AnalyzingPanel manual={mode === "manual"} /> : null}
+
+        {result ? (
           <div ref={workspaceRef} className={styles.workspace}>
             <AnalysisPanel
-              analysis={recording.analysis}
-              file={recording.file}
+              analysis={result.analysis}
+              file={result.file}
               onChordEdit={handleChordEdit}
             />
             <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />

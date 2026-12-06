@@ -60,6 +60,43 @@
   background: transparent;
 }
 
+.modePicker {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.modePicker h2 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.modeChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.modeChoices button {
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+  font-weight: 600;
+}
+
+.modeChoices button:hover,
+.modeChoices button[aria-pressed="true"] {
+  border-color: var(--text-muted);
+  background: var(--panel-3);
+}
+
+.modeChoices button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--umber);
+}
+
 /* ----------------------------- Workspace -------------------------------- */
 .workspace {
   display: grid;

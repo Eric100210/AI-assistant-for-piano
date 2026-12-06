@@ -2,9 +2,12 @@
 
 import logging
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
+
+from pychord import Chord
+from pychord.utils import note_to_val
 
 from musaic.audio.chord_detector import ChordSegment, detect_chords
 from musaic.audio.transcriber import transcribe_audio
@@ -18,8 +21,8 @@ logger = logging.getLogger(__name__)
 class DetectedChord:
     chord: str | None
     degree: str | None
-    start: float
-    end: float
+    start: float | None = None
+    end: float | None = None
 
 
 @dataclass(frozen=True)
@@ -48,22 +51,46 @@ def analyze_progression(
     segments: Sequence[ChordSegment], key_estimate: KeyEstimate
 ) -> RecordingAnalysis:
     """Derive degrees and suggestions from timed chords."""
-    key = key_estimate.key
-    labeled = (
-        {"chord": split_bass(chord)[0]}
-        for segment in segments
-        if (chord := segment["chord"]) is not None
-    )
-    degrees = chord_degrees(key, labeled) if key else iter(())
     progression = [
-        DetectedChord(
-            segment["chord"],
-            next(degrees, None) if segment["chord"] is not None else None,
-            segment["start"],
-            segment["end"],
-        )
+        DetectedChord(segment["chord"], None, segment["start"], segment["end"])
         for segment in segments
     ]
+    return _analyze_chords(progression, key_estimate)
+
+
+def analyze_manual_progression(chords: Sequence[str]) -> RecordingAnalysis:
+    """Estimate a key from the chosen chords and predict their continuation."""
+    pitches: list[int] = []
+    for chord in chords:
+        symbol, bass = split_bass(chord)
+        try:
+            notes = set(Chord(symbol.replace("6/9", "69")).components())
+            if bass is not None:
+                notes.add(bass)
+            chord_pitches = [note_to_val(note) for note in notes]
+        except ValueError:
+            # Some model aliases are outside the notation accepted by PyChord.
+            continue
+        pitches.extend(chord_pitches)
+    progression = [DetectedChord(chord, None) for chord in chords]
+    return _analyze_chords(progression, estimate_key(pitches))
+
+
+def _analyze_chords(
+    progression: list[DetectedChord], key_estimate: KeyEstimate
+) -> RecordingAnalysis:
+    key = key_estimate.key
+    if key:
+        labeled = (
+            {"chord": split_bass(event.chord)[0]}
+            for event in progression
+            if event.chord is not None
+        )
+        degrees = chord_degrees(key, labeled)
+        progression = [
+            replace(event, degree=next(degrees)) if event.chord is not None else event
+            for event in progression
+        ]
 
     try:
         predicted = predict_next_chords([event.chord for event in progression])

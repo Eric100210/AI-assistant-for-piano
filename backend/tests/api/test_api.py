@@ -28,6 +28,39 @@ def test_chat_validates_request_body() -> None:
     assert response.status_code == 422
 
 
+def test_manual_chord_catalog_offers_spellings_of_the_same_chord() -> None:
+    response = client.get("/api/chords")
+    assert response.status_code == 200
+    groups = response.json()
+    assert any("C" in group and "C/E" in group for group in groups)
+    assert any("A#7" in group and "Bb7" in group for group in groups)
+    assert all("C3" not in group for group in groups)
+
+
+def test_manual_analysis_uses_chordseqai_without_audio(monkeypatch: pytest.MonkeyPatch) -> None:
+    from musaic import pipeline
+    from musaic.engine import chordseqai
+
+    def unexpected_transcription(_):
+        pytest.fail("Manual analysis should not invoke audio transcription.")
+
+    monkeypatch.setattr(pipeline, "transcribe_audio", unexpected_transcription)
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "")
+    response = client.post("/api/analyze/manual", json={"chords": ["C", "C", "Am", "F"]})
+    assert response.status_code == 200
+    analysis = response.json()
+    assert [event["chord"] for event in analysis["progression"]] == ["C", "C", "Am", "F"]
+    assert all(event["start"] is None and event["end"] is None for event in analysis["progression"])
+    assert [event["chord"] for event in analysis["suggestion"]["candidates"]] == ["C", "G", "Am"]
+
+
+@pytest.mark.parametrize("chords", [[], ["unknown"]])
+def test_manual_analysis_rejects_empty_or_unknown_chords(chords: list[str]) -> None:
+    response = client.post("/api/analyze/manual", json={"chords": chords})
+    assert response.status_code == 422
+
+
 def test_analyze_rejects_unknown_format() -> None:
     response = client.post(
         "/api/analyze",

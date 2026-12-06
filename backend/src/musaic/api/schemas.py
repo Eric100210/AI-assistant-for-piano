@@ -5,7 +5,7 @@ exact mirror of ``frontend/src/types.ts``. If you change a field here, remember
 to make the equivalent change on the TypeScript side.
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -22,12 +22,12 @@ class ChordEvent(BaseModel):
 
 
 class DetectedChord(BaseModel):
-    """A harmonic segment, with no chord label when the passage is unresolved."""
+    """A chord, optionally tied to a timed audio segment."""
 
     chord: str | None
     degree: str | None
-    start: float
-    end: float
+    start: float | None
+    end: float | None
 
 
 class Suggestion(BaseModel):
@@ -66,6 +66,12 @@ class ChordInsertion(BaseModel):
     start: float = Field(ge=0, allow_inf_nan=False)
     end: float = Field(gt=0, allow_inf_nan=False)
     duration: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+
+class ManualProgression(BaseModel):
+    """Chord symbols in playing order."""
+
+    chords: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(min_length=1)
 
 
 class ChatMessage(BaseModel):

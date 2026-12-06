@@ -1,0 +1,154 @@
+.layout {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+.progressionRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.progression {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px;
+}
+
+.selectedChord {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 4px 5px 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.selectedChord button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.selectedChord button:hover:not(:disabled) {
+  background: var(--panel-3);
+}
+
+.predict {
+  flex: none;
+  padding: 10px 14px;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--text);
+  color: var(--panel);
+  font-weight: 600;
+}
+
+.layout button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.empty {
+  padding: 9px 12px;
+  color: var(--text-muted);
+}
+
+.catalog {
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+
+.catalog summary {
+  padding: 13px 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.catalog[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.catalogBody {
+  padding: 14px;
+}
+
+.searchLabel {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.search {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  max-height: 285px;
+  margin-top: 12px;
+  overflow: auto;
+  padding: 2px 6px 6px 2px;
+}
+
+.options button,
+.retry button {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.options button:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  background: var(--panel-3);
+}
+
+.retry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.retry button {
+  width: auto;
+}
+
+@media (max-width: 560px) {
+  .progressionRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
