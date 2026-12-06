@@ -233,6 +233,12 @@
   gap: 14px;
 }
 
+.appliedFilters {
+  color: var(--text-muted);
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
 .candidates {
   display: grid;
   gap: 10px;

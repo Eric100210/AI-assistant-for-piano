@@ -11,7 +11,12 @@ from pychord.utils import note_to_val
 
 from musaic.audio.chord_detector import ChordSegment, detect_chords
 from musaic.audio.transcriber import transcribe_audio
-from musaic.engine.chordseqai import ChordModelError, predict_next_chords
+from musaic.engine.chordseqai import (
+    ChordModelError,
+    PredictionFilters,
+    configured_filters,
+    predict_next_chords,
+)
 from musaic.engine.tonality import KeyEstimate, chord_degrees, estimate_key, split_bass
 
 logger = logging.getLogger(__name__)
@@ -39,26 +44,32 @@ class RecordingAnalysis:
     key_status: Literal["estimated", "tentative", "undetermined"] = "undetermined"
     alternative_key: str | None = None
     suggestion_error: str | None = None
+    filters: PredictionFilters | None = None
 
 
-def analyze_recording(audio_path: str | Path) -> RecordingAnalysis:
+def analyze_recording(
+    audio_path: str | Path, *, filters: PredictionFilters | None = None,
+) -> RecordingAnalysis:
     notes = transcribe_audio(audio_path)
     key_estimate = estimate_key(note["pitch"] for note in notes)
-    return analyze_progression(detect_chords(notes), key_estimate)
+    return analyze_progression(detect_chords(notes), key_estimate, filters=filters)
 
 
 def analyze_progression(
-    segments: Sequence[ChordSegment], key_estimate: KeyEstimate
+    segments: Sequence[ChordSegment], key_estimate: KeyEstimate, *,
+    filters: PredictionFilters | None = None,
 ) -> RecordingAnalysis:
     """Derive degrees and suggestions from timed chords."""
     progression = [
         DetectedChord(segment["chord"], None, segment["start"], segment["end"])
         for segment in segments
     ]
-    return _analyze_chords(progression, key_estimate)
+    return analyze_chords(progression, key_estimate, filters=filters)
 
 
-def analyze_manual_progression(chords: Sequence[str]) -> RecordingAnalysis:
+def analyze_manual_progression(
+    chords: Sequence[str], *, filters: PredictionFilters | None = None,
+) -> RecordingAnalysis:
     """Estimate a key from the chosen chords and predict their continuation."""
     pitches: list[int] = []
     for chord in chords:
@@ -73,11 +84,12 @@ def analyze_manual_progression(chords: Sequence[str]) -> RecordingAnalysis:
             continue
         pitches.extend(chord_pitches)
     progression = [DetectedChord(chord, None) for chord in chords]
-    return _analyze_chords(progression, estimate_key(pitches))
+    return analyze_chords(progression, estimate_key(pitches), filters=filters)
 
 
-def _analyze_chords(
-    progression: list[DetectedChord], key_estimate: KeyEstimate
+def analyze_chords(
+    progression: list[DetectedChord], key_estimate: KeyEstimate, *,
+    filters: PredictionFilters | None = None,
 ) -> RecordingAnalysis:
     key = key_estimate.key
     if key:
@@ -93,11 +105,13 @@ def _analyze_chords(
         ]
 
     try:
-        predicted = predict_next_chords([event.chord for event in progression])
+        filters = filters if filters is not None else configured_filters()
+        predicted = predict_next_chords([event.chord for event in progression], filters=filters)
     except ChordModelError as error:
         logger.exception("Could not suggest the next chord")
         return RecordingAnalysis(
-            key, progression, [], key_estimate.status, key_estimate.alternative, str(error)
+            key, progression, [], key_estimate.status, key_estimate.alternative, str(error),
+            filters=filters,
         )
 
     candidate_degrees = (
@@ -108,5 +122,6 @@ def _analyze_chords(
         ChordSuggestion(chord, degree) for chord, degree in zip(predicted, candidate_degrees)
     ]
     return RecordingAnalysis(
-        key, progression, suggestions, key_estimate.status, key_estimate.alternative
+        key, progression, suggestions, key_estimate.status, key_estimate.alternative,
+        filters=filters,
     )

@@ -61,6 +61,83 @@ def test_manual_analysis_rejects_empty_or_unknown_chords(chords: list[str]) -> N
     assert response.status_code == 422
 
 
+def test_manual_filters_use_the_model_options_and_override_server_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musaic.engine import chordseqai
+
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "jazz")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "1990")
+    options = client.get("/api/prediction-options").json()
+    assert "jazz" in options["genres"]
+    assert options["decades"] == ["1950", "1960", "1970", "1980", "1990", "2000", "2010", "2020"]
+
+    chords = ["C", "Am", "F"]
+    payloads = (
+        ({"genre": " Jazz "}, {"genre": "jazz", "decade": None}),
+        ({"decade": "1990"}, {"genre": None, "decade": "1990"}),
+    )
+    for submitted, applied in payloads:
+        response = client.post("/api/analyze/manual", json={"chords": chords, "filters": submitted})
+        assert response.status_code == 200
+        assert response.json()["filters"] == applied
+
+    default_response = client.post("/api/analyze/manual", json={"chords": chords})
+    assert default_response.status_code == 200
+    default = default_response.json()
+    assert default["filters"] == {"genre": "jazz", "decade": "1990"}
+    unfiltered_response = client.post("/api/analyze/manual", json={"chords": chords, "filters": {}})
+    assert unfiltered_response.status_code == 200
+    unfiltered = unfiltered_response.json()
+    assert unfiltered["filters"] == {"genre": None, "decade": None}
+    assert unfiltered["suggestion"]["candidates"] != default["suggestion"]["candidates"]
+
+
+@pytest.mark.parametrize("filters", [{"genre": "unknown"}, {"decade": "1993"}])
+def test_manual_analysis_rejects_unknown_filters(filters: dict[str, str]) -> None:
+    response = client.post("/api/analyze/manual", json={"chords": ["C"], "filters": filters})
+    assert response.status_code == 422
+
+
+def test_audio_filters_can_be_changed_without_retranscribing_and_survive_edits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musaic import pipeline
+    from musaic.engine import chordseqai
+
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "jazz")
+    monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "1990")
+    transcriptions = []
+
+    def transcribe_audio(path):
+        transcriptions.append(path)
+        return []
+
+    monkeypatch.setattr(pipeline, "transcribe_audio", transcribe_audio)
+    monkeypatch.setattr(pipeline, "detect_chords", lambda _: [
+        {"chord": "C", "start": 0, "end": 1},
+        {"chord": "Am", "start": 1, "end": 2},
+        {"chord": "F", "start": 2, "end": 3},
+    ])
+    response = client.post("/api/analyze?genre=&decade=", files={"file": ("clip.wav", b"sample")})
+    assert response.status_code == 200
+    plain = response.json()
+    assert plain["filters"] == {"genre": None, "decade": None}
+
+    filters = {"genre": "jazz", "decade": "1990"}
+    response = client.post("/api/analyze/suggest", json={"analysis": plain, "filters": filters})
+    assert response.status_code == 200
+    styled = response.json()
+    assert styled["filters"] == filters
+    assert styled["progression"] == plain["progression"]
+    assert styled["suggestion"]["candidates"] != plain["suggestion"]["candidates"]
+
+    corrected = client.post("/api/analyze/correct", json={"analysis": styled, "index": 2, "chord": "F/A"})
+    assert corrected.status_code == 200
+    assert corrected.json()["filters"] == filters
+    assert len(transcriptions) == 1
+
+
 def test_analyze_rejects_unknown_format() -> None:
     response = client.post(
         "/api/analyze",
@@ -239,7 +316,7 @@ def test_insert_chord_keeps_segments_in_order_and_recomputes_analysis(
 ) -> None:
     from musaic import pipeline
 
-    def predict(chords: list[str]) -> list[str]:
+    def predict(chords: list[str], *, filters) -> list[str]:
         assert chords == [chord for chord, _, _ in expected]
         return ["G"]
 

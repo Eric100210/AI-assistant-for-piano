@@ -34,8 +34,12 @@ Run `make api` and `make web` in separate terminals, then open
 
 ### Configure the suggestions
 
-MusAIc uses `transformer_small.onnx` by default. To use the conditional model,
-set a genre, a decade or both when starting the API.
+In Audio or Manual mode, choose a **Style**, a **Decade** or both before asking
+for suggestions. Leave both at **Any** to use `transformer_small.onnx`. A choice
+in either field selects `conditional_small.onnx`. After analyzing a recording,
+use **Update suggestions** to try new filters on the same chords.
+
+The command line and API requests that omit filters can use server defaults.
 
 ```bash
 MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
@@ -68,8 +72,10 @@ Interactive documentation is available at <http://localhost:8000/docs>.
 | --- | --- |
 | `GET /api/health` | Check API availability |
 | `GET /api/chords` | List chord options and their alternate spellings |
+| `GET /api/prediction-options` | List the styles and decades supported by the model |
 | `POST /api/analyze` | Analyze an uploaded recording |
 | `POST /api/analyze/manual` | Analyze chord symbols in playing order |
+| `POST /api/analyze/suggest` | Recalculate suggestions for the same progression with new filters |
 | `POST /api/analyze/correct` | Correct a detected audio chord and recalculate suggestions |
 | `POST /api/analyze/insert` | Insert a timed audio chord and recalculate suggestions |
 | `POST /api/chat` | Answer a theory question using the conversation history and analysis |

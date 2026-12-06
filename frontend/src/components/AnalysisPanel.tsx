@@ -9,13 +9,15 @@ interface AnalysisPanelProps {
   analysis: Analysis;
   file?: File;
   onChordEdit: (edit: ChordEdit) => Promise<Analysis>;
+  isUpdating: boolean;
 }
 
 type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
-export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProps): JSX.Element {
-  const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion } = analysis;
+export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: AnalysisPanelProps): JSX.Element {
+  const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters } = analysis;
+  const appliedFilters = [filters?.genre, filters?.decade && `${filters.decade}s`].filter(Boolean).join(" · ");
   const timedChords = useMemo(() => progression.filter(
     (event): event is TimedChord => event.start !== null && event.end !== null,
   ), [progression]);
@@ -27,6 +29,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   const [editing, setEditing] = useState<{ action: "correct" | "insert"; index: number } | null>(null);
   const [chordDraft, setChordDraft] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const editsLocked = isSaving || isUpdating;
   const [editError, setEditError] = useState<string>();
   const [editStatus, setEditStatus] = useState("");
   const chordInput = useRef<HTMLInputElement>(null);
@@ -53,7 +56,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
   }
 
   async function saveChord(form: FormData): Promise<void> {
-    if (editing === null || isSaving || !canSave) return;
+    if (editing === null || editsLocked || !canSave) return;
     const { action, index } = editing;
     let edit: ChordEdit = { index, chord: proposedChord };
     if (action === "insert") {
@@ -150,7 +153,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
         aria-label={label}
         title={label}
         aria-pressed={editing?.action === "insert" && editing.index === index}
-        disabled={isSaving}
+        disabled={editsLocked}
         onClick={() => editChord("insert", index)}
       >
         +
@@ -168,7 +171,10 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
       <div className={styles.stack}>
         {/* ---------------------------- Suggestion ---------------------------- */}
         <div className={styles.block}>
-          <span className={styles.blockLabel}>Suggested next chord</span>
+          <div className={styles.blockHeading}>
+            <span className={styles.blockLabel}>Suggested next chord</span>
+            {appliedFilters && <span className={styles.appliedFilters}>{appliedFilters}</span>}
+          </div>
           <div className={styles.suggestion}>
             {suggestion.candidates.length ? (
               <ol className={styles.candidates}>
@@ -196,7 +202,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
               <button
                 type="button"
                 className={styles.actionButton}
-                disabled={isSaving}
+                disabled={editsLocked}
                 onClick={() => editing === null ? editChord("correct", Math.max(0, activeIndex)) : setEditing(null)}
               >
                 {editing === null ? "Edit chords" : "Done"}
@@ -237,7 +243,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                   event={event}
                   active={index === activeIndex}
                   selected={editing === null ? undefined : editing.action === "correct" && index === editing.index}
-                  disabled={editing === null ? duration === undefined : isSaving}
+                  disabled={editing === null ? duration === undefined : editsLocked}
                   onSelect={() => editing === null ? playFrom(event.start) : editChord("correct", index)}
                 />
                 {index === timedChords.length - 1 && addChordButton(timedChords.length)}
@@ -278,12 +284,12 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={32}
-                  readOnly={isSaving}
+                  readOnly={editsLocked}
                 />
                 <button
                   type="submit"
                   className={styles.actionButton}
-                  disabled={isSaving || !canSave}
+                  disabled={editsLocked || !canSave}
                 >
                   {isSaving ? "Saving…" : insertTimes ? "Add chord" : "Save chord"}
                 </button>
@@ -300,7 +306,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                       step="any"
                       defaultValue={insertTimes.start}
                       required
-                      readOnly={isSaving}
+                      readOnly={editsLocked}
                     />
                   </label>
                   <label className={styles.timeField}>
@@ -313,7 +319,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit }: AnalysisPanelProp
                       step="any"
                       defaultValue={insertTimes.end}
                       required
-                      readOnly={isSaving}
+                      readOnly={editsLocked}
                     />
                   </label>
                 </div>

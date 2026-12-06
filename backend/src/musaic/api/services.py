@@ -17,10 +17,12 @@ from musaic.api.schemas import (
 )
 from musaic.audio.chord_detector import ChordSegment
 from musaic.config import SEMIS
-from musaic.engine.chordseqai import manual_chords
+from musaic.engine.chordseqai import PredictionFilters, manual_chords
 from musaic.engine.tonality import KeyEstimate, enharmonic_to_sharp
 from musaic.pipeline import (
+    DetectedChord as AnalyzedChord,
     RecordingAnalysis,
+    analyze_chords,
     analyze_manual_progression,
     analyze_progression,
     analyze_recording,
@@ -44,12 +46,24 @@ def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
     return key, "major"
 
 
-def analyze_audio(audio_path: Path, file_name: str) -> Analysis:
-    return _build_analysis(analyze_recording(audio_path), file_name)
+def analyze_audio(
+    audio_path: Path, file_name: str, *, filters: PredictionFilters | None = None,
+) -> Analysis:
+    return _build_analysis(analyze_recording(audio_path, filters=filters), file_name)
 
 
-def analyze_manual(chords: list[str]) -> Analysis:
-    return _build_analysis(analyze_manual_progression(manual_chords(chords)), "Manual progression")
+def analyze_manual(chords: list[str], *, filters: PredictionFilters | None = None) -> Analysis:
+    result = analyze_manual_progression(manual_chords(chords), filters=filters)
+    return _build_analysis(result, "Manual progression")
+
+
+def refresh_suggestions(analysis: Analysis, filters: PredictionFilters) -> Analysis:
+    progression = [
+        AnalyzedChord(event.chord, event.degree, event.start, event.end)
+        for event in analysis.progression
+    ]
+    result = analyze_chords(progression, _key_estimate(analysis), filters=filters)
+    return _build_analysis(result, analysis.fileName)
 
 
 def correct_chord(correction: ChordCorrection) -> Analysis:
@@ -123,6 +137,11 @@ def _chord_segments(analysis: Analysis) -> list[ChordSegment]:
 
 
 def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> Analysis:
+    result = analyze_progression(segments, _key_estimate(analysis), filters=analysis.filters)
+    return _build_analysis(result, analysis.fileName)
+
+
+def _key_estimate(analysis: Analysis) -> KeyEstimate:
     key = None
     if analysis.keyRoot is not None:
         root = enharmonic_to_sharp(analysis.keyRoot)
@@ -130,10 +149,7 @@ def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> 
             raise ValueError("The estimated key has an invalid root.")
         key = root + ("m" if analysis.keyMode == "minor" else "")
 
-    key_estimate = KeyEstimate(key, analysis.keyStatus, analysis.alternativeKey)
-    return _build_analysis(
-        analyze_progression(segments, key_estimate), analysis.fileName
-    )
+    return KeyEstimate(key, analysis.keyStatus, analysis.alternativeKey)
 
 
 def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
@@ -171,6 +187,7 @@ def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
             for event in result.progression
         ],
         suggestion=Suggestion(candidates=candidates, rationale=rationale),
+        filters=result.filters,
     )
 
 

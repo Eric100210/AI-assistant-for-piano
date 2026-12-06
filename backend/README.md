@@ -31,9 +31,11 @@ Interactive API documentation: <http://localhost:8000/docs>.
 
 ## ChordSeqAI
 
-The Python package includes both ONNX exports and the chord vocabulary. MusAIc
-uses `transformer_small.onnx` by default. Setting either `MUSAIC_CHORD_GENRE` or
-`MUSAIC_CHORD_DECADE` selects `conditional_small.onnx`.
+The Python package includes both ONNX exports and the chord vocabulary. A
+prediction with an empty filter selection uses `transformer_small.onnx`.
+A genre or decade selects `conditional_small.onnx`. The interface sends its
+selection with each request. When a CLI or API call omits filters, the server
+can use these defaults.
 
 ```bash
 MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api

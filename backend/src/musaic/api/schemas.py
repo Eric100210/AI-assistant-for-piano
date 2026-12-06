@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from musaic.engine.chordseqai import PredictionFilters
+
 
 class ChordEvent(BaseModel):
     """A suggested chord and its degree when a key is available."""
@@ -43,6 +45,19 @@ class Analysis(BaseModel):
     alternativeKey: str | None = None
     progression: list[DetectedChord]
     suggestion: Suggestion
+    filters: PredictionFilters | None = None
+
+
+class PredictionOptions(BaseModel):
+    genres: tuple[str, ...]
+    decades: tuple[str, ...]
+
+
+class PredictionRequest(BaseModel):
+    """Request new suggestions for an already analyzed progression."""
+
+    analysis: Analysis
+    filters: PredictionFilters
 
 
 class ChordCorrection(BaseModel):
@@ -68,6 +83,7 @@ class ManualProgression(BaseModel):
     """Chord symbols in playing order."""
 
     chords: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(min_length=1)
+    filters: PredictionFilters | None = None
 
 
 class ChatMessage(BaseModel):

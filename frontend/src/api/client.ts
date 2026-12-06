@@ -1,4 +1,6 @@
-import type { Analysis, ChatMessage, ChordEdit, ManualProgression } from "../types";
+import type {
+  Analysis, ChatMessage, ChordEdit, ManualProgression, PredictionFilters, PredictionOptions, PredictionRequest,
+} from "../types";
 
 // =============================================================================
 // Client API
@@ -32,17 +34,18 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 /** Analyse un fichier audio et renvoie le résultat (tonalité, accords, suite). */
-export async function analyzeAudio(file: File, signal?: AbortSignal): Promise<Analysis> {
+export async function analyzeAudio(file: File, filters: PredictionFilters, signal?: AbortSignal): Promise<Analysis> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("Audio files must be 25 MB or smaller.");
   }
 
   const form = new FormData();
   form.append("file", file);
+  const query = new URLSearchParams({ genre: filters.genre ?? "", decade: filters.decade ?? "" });
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/analyze`, { method: "POST", body: form, signal });
+    res = await fetch(`${API_BASE}/analyze?${query}`, { method: "POST", body: form, signal });
   } catch {
     throw new Error(
       "Analysis server unreachable. Start the MusAIc API on port 8000.",
@@ -51,6 +54,12 @@ export async function analyzeAudio(file: File, signal?: AbortSignal): Promise<An
 
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as Analysis;
+}
+
+export async function loadPredictionOptions(signal: AbortSignal): Promise<PredictionOptions> {
+  const res = await fetch(`${API_BASE}/prediction-options`, { signal });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as PredictionOptions;
 }
 
 export async function loadChordCatalog(signal: AbortSignal): Promise<string[][]> {
@@ -64,6 +73,17 @@ export async function analyzeManual(progression: ManualProgression, signal: Abor
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(progression),
+    signal,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as Analysis;
+}
+
+export async function refreshSuggestions(request: PredictionRequest, signal: AbortSignal): Promise<Analysis> {
+  const res = await fetch(`${API_BASE}/analyze/suggest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
     signal,
   });
   if (!res.ok) throw new Error(await errorMessage(res));

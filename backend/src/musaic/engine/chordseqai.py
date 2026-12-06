@@ -3,6 +3,7 @@
 import ast
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
@@ -34,6 +35,29 @@ SINGLE_NOTE = re.compile(r"[A-G]#?3")
 
 class ChordModelError(RuntimeError):
     """ChordSeqAI could not produce a prediction."""
+
+
+@dataclass(frozen=True)
+class PredictionFilters:
+    genre: str | None = None
+    decade: str | None = None
+
+    def __post_init__(self) -> None:
+        genre = (self.genre or "").strip().casefold() or None
+        decade = (self.decade or "").strip() or None
+        if genre is not None and genre not in GENRES:
+            raise ValueError("Choose a style from the prediction options.")
+        if decade is not None and decade not in DECADES:
+            raise ValueError("Choose a decade between the 1950s and the 2020s.")
+        object.__setattr__(self, "genre", genre)
+        object.__setattr__(self, "decade", decade)
+
+
+def configured_filters() -> PredictionFilters:
+    try:
+        return PredictionFilters(CHORDSEQAI_GENRE, CHORDSEQAI_DECADE)
+    except ValueError as error:
+        raise ChordModelError("Check MUSAIC_CHORD_GENRE and MUSAIC_CHORD_DECADE.") from error
 
 
 @lru_cache(maxsize=1)
@@ -111,18 +135,15 @@ def _manual_vocabulary() -> tuple[dict[int, list[str]], dict[str, int]]:
         raise ChordModelError("The chord library could not be loaded.") from error
 
 
-def _style() -> np.ndarray | None:
-    if not CHORDSEQAI_GENRE and not CHORDSEQAI_DECADE:
+def _style(filters: PredictionFilters) -> np.ndarray | None:
+    if not filters.genre and not filters.decade:
         return None
 
     style = np.zeros((1, len(GENRES) + len(DECADES)), dtype=np.float32)
-    try:
-        if CHORDSEQAI_GENRE:
-            style[0, GENRES.index(CHORDSEQAI_GENRE)] = 1
-        if CHORDSEQAI_DECADE:
-            style[0, len(GENRES) + DECADES.index(CHORDSEQAI_DECADE)] = 1
-    except ValueError as error:
-        raise ChordModelError("Check MUSAIC_CHORD_GENRE and MUSAIC_CHORD_DECADE.") from error
+    if filters.genre:
+        style[0, GENRES.index(filters.genre)] = 1
+    if filters.decade:
+        style[0, len(GENRES) + DECADES.index(filters.decade)] = 1
     return style
 
 
@@ -152,7 +173,9 @@ def _playable_label(labels: Sequence[str]) -> str | None:
     return None
 
 
-def predict_next_chords(progression: Sequence[str | None]) -> list[str]:
+def predict_next_chords(
+    progression: Sequence[str | None], *, filters: PredictionFilters | None = None,
+) -> list[str]:
     """Rank distinct continuations of the last uninterrupted, encodable chords."""
     if not progression or progression[-1] is None:
         return []
@@ -174,7 +197,7 @@ def predict_next_chords(progression: Sequence[str | None]) -> list[str]:
         inputs = np.zeros((1, CONTEXT_SIZE), dtype=np.int64)
         inputs[0, 0] = len(vocabulary)  # Start token follows the chord vocabulary.
         inputs[0, 1:len(context) + 1] = context[::-1]
-        style = _style()
+        style = _style(filters if filters is not None else configured_filters())
         session = _session(style is not None)
         names = [entry.name for entry in session.get_inputs()]
         feeds = {names[0]: inputs}

@@ -5,10 +5,23 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from musaic.api.schemas import Analysis, ChordCorrection, ChordInsertion, ManualProgression
-from musaic.api.services import analyze_audio, analyze_manual, correct_chord, insert_chord
+from musaic.api.schemas import (
+    Analysis,
+    ChordCorrection,
+    ChordInsertion,
+    ManualProgression,
+    PredictionOptions,
+    PredictionRequest,
+)
+from musaic.api.services import (
+    analyze_audio,
+    analyze_manual,
+    correct_chord,
+    insert_chord,
+    refresh_suggestions,
+)
 from musaic.audio.transcriber import AudioDecodeError
-from musaic.engine.chordseqai import ChordModelError, chord_catalog
+from musaic.engine.chordseqai import DECADES, GENRES, ChordModelError, PredictionFilters, chord_catalog
 
 router = APIRouter(tags=["analysis"])
 
@@ -20,7 +33,9 @@ UPLOAD_LIMIT_DETAIL = "Audio files must be 25 MB or smaller."
 
 
 @router.post("/analyze", response_model=Analysis)
-def analyze(file: UploadFile = File(...)) -> Analysis:
+def analyze(
+    file: UploadFile = File(...), genre: str | None = None, decade: str | None = None,
+) -> Analysis:
     """Analyze an audio file and return the key, chords and suggestion.
 
     The frontend sends the file as ``multipart/form-data`` in the ``file`` field.
@@ -38,6 +53,14 @@ def analyze(file: UploadFile = File(...)) -> Analysis:
     if file.size is not None and file.size > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=UPLOAD_LIMIT_DETAIL)
 
+    try:
+        # An empty query field explicitly clears the server defaults.
+        filters = (
+            PredictionFilters(genre, decade) if genre is not None or decade is not None else None
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
     # Basic Pitch takes a path. Keep the copy scoped to this request.
     with tempfile.TemporaryDirectory() as directory:
         audio_path = Path(directory) / f"recording{suffix}"
@@ -52,7 +75,7 @@ def analyze(file: UploadFile = File(...)) -> Analysis:
         if size == 0:
             raise HTTPException(status_code=422, detail="The audio file is empty.")
         try:
-            return analyze_audio(audio_path, file_name=file.filename or audio_path.name)
+            return analyze_audio(audio_path, file_name=file.filename or audio_path.name, filters=filters)
         except AudioDecodeError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -66,11 +89,24 @@ def list_chords() -> tuple[tuple[str, ...], ...]:
         raise HTTPException(status_code=503, detail=str(error)) from error
 
 
+@router.get("/prediction-options", response_model=PredictionOptions)
+def list_prediction_options() -> PredictionOptions:
+    return PredictionOptions(genres=GENRES, decades=DECADES)
+
+
+@router.post("/analyze/suggest", response_model=Analysis)
+def suggest_again(request: PredictionRequest) -> Analysis:
+    try:
+        return refresh_suggestions(request.analysis, request.filters)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
 @router.post("/analyze/manual", response_model=Analysis)
 def analyze_manual_input(progression: ManualProgression) -> Analysis:
     """Analyze the pianist's selected chord symbols."""
     try:
-        return analyze_manual(progression.chords)
+        return analyze_manual(progression.chords, filters=progression.filters)
     except ChordModelError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except ValueError as error:

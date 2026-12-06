@@ -16,7 +16,7 @@ def test_parse_key() -> None:
 
 
 def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -> None:
-    def analyze_recording(path: Path) -> RecordingAnalysis:
+    def analyze_recording(path: Path, *, filters=None) -> RecordingAnalysis:
         assert path == Path("recording.wav")
         return RecordingAnalysis(
             key="Am",

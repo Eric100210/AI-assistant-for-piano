@@ -20,6 +20,16 @@ export interface DetectedChord {
   end: number | null;
 }
 
+export interface PredictionFilters {
+  genre: string | null;
+  decade: string | null;
+}
+
+export interface PredictionOptions {
+  genres: string[];
+  decades: string[];
+}
+
 /** Résultat complet d'une analyse audio ou manuelle. */
 export interface Analysis {
   /** Nom du fichier analysé. */
@@ -39,6 +49,12 @@ export interface Analysis {
     /** Explication courte de la provenance de la suggestion. */
     rationale: string;
   };
+  filters: PredictionFilters | null;
+}
+
+export interface PredictionRequest {
+  analysis: Analysis;
+  filters: PredictionFilters;
 }
 
 export interface ChordCorrection {
@@ -58,6 +74,7 @@ export type ChordEdit = Omit<ChordCorrection, "analysis"> | Omit<ChordInsertion,
 
 export interface ManualProgression {
   chords: string[];
+  filters?: PredictionFilters | null;
 }
 
 /** Rôles possibles d'un message de chat. */

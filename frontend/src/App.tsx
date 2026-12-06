@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 
-import { analyzeAudio, analyzeManual, saveChordEdit, sendMessage } from "./api/client";
+import { analyzeAudio, analyzeManual, refreshSuggestions, saveChordEdit, sendMessage } from "./api/client";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { AnalyzingPanel } from "./components/AnalyzingPanel";
 import { AppHeader } from "./components/AppHeader";
 import { ChatPanel } from "./components/ChatPanel";
 import { ManualPanel } from "./components/ManualPanel";
+import { PredictionControls } from "./components/PredictionControls";
 import { UploadPanel } from "./components/UploadPanel";
-import type { Analysis, ChatMessage, ChordEdit } from "./types";
+import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
 import styles from "./App.module.css";
 
 let messageCounter = 0;
@@ -31,11 +32,13 @@ function welcomeMessage(analysis: Analysis, file?: File): ChatMessage {
 export default function App(): JSX.Element {
   const [mode, setMode] = useState<InputMode | null>(null);
   const [manualChords, setManualChords] = useState<string[]>([]);
+  const [filters, setFilters] = useState<PredictionFilters>({ genre: null, decade: null });
   const [result, setResult] = useState<{ analysis: Analysis; file?: File } | null>(null);
   const analysis = result?.analysis;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isEditingChord, setIsEditingChord] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingAnalysis = useRef<AbortController | null>(null);
@@ -43,22 +46,24 @@ export default function App(): JSX.Element {
   const workspaceRef = useRef<HTMLDivElement>(null);
 
   async function runAnalysis(
-    request: (signal: AbortSignal) => Promise<Analysis>, file?: File,
+    request: (signal: AbortSignal) => Promise<Analysis>, file?: File, refresh = false,
   ): Promise<void> {
     pendingAnalysis.current?.abort();
     const controller = new AbortController();
     pendingAnalysis.current = controller;
-    clearChat();
     setError(null);
-    setSelectedFileName(file?.name ?? null);
-    setResult(null);
+    if (!refresh) {
+      clearChat();
+      setSelectedFileName(file?.name ?? null);
+      setResult(null);
+    }
     setIsAnalyzing(true);
 
     try {
       const updated = await request(controller.signal);
       if (controller.signal.aborted) return;
       setResult({ analysis: updated, file });
-      setMessages([welcomeMessage(updated, file)]);
+      if (!refresh) setMessages([welcomeMessage(updated, file)]);
       // Amène l'utilisateur vers les résultats une fois le DOM mis à jour.
       requestAnimationFrame(() =>
         workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -77,9 +82,25 @@ export default function App(): JSX.Element {
 
   async function handleChordEdit(edit: ChordEdit): Promise<Analysis> {
     if (!result?.file) throw new Error("Select a recording to edit its chords.");
-    const updated = await saveChordEdit(result.analysis, edit);
-    setResult((current) => current === result ? { ...current, analysis: updated } : current);
-    return updated;
+    if (pendingAnalysis.current || isEditingChord) throw new Error("Wait for the current update to finish.");
+    setIsEditingChord(true);
+    try {
+      const updated = await saveChordEdit(result.analysis, edit);
+      setResult((current) => current === result ? { ...current, analysis: updated } : current);
+      return updated;
+    } finally {
+      setIsEditingChord(false);
+    }
+  }
+
+  const filtersChanged = (
+    filters.genre !== (analysis?.filters?.genre ?? null)
+    || filters.decade !== (analysis?.filters?.decade ?? null)
+  );
+
+  function applyAudioFilters(): void {
+    if (!result?.file || isEditingChord || pendingAnalysis.current) return;
+    void runAnalysis((signal) => refreshSuggestions({ analysis: result.analysis, filters }, signal), result.file, true);
   }
 
   async function handleSend(query: string): Promise<void> {
@@ -173,9 +194,17 @@ export default function App(): JSX.Element {
           </div>
         </section>
 
+        {mode && (
+          <PredictionControls
+            filters={filters}
+            disabled={isAnalyzing || isEditingChord}
+            onChange={setFilters}
+            onApply={result?.file && filtersChanged ? applyAudioFilters : undefined}
+          />
+        )}
         {mode === "audio" && (
           <UploadPanel
-            onFileSelected={(file) => { void runAnalysis((signal) => analyzeAudio(file, signal), file); }}
+            onFileSelected={(file) => { void runAnalysis((signal) => analyzeAudio(file, filters, signal), file); }}
             selectedFileName={selectedFileName}
             isAnalyzing={isAnalyzing}
             onReset={handleReset}
@@ -188,7 +217,7 @@ export default function App(): JSX.Element {
               setManualChords(chords);
               if (result || error) handleReset();
             }}
-            onAnalyze={() => { void runAnalysis((signal) => analyzeManual({ chords: manualChords }, signal)); }}
+            onAnalyze={() => { void runAnalysis((signal) => analyzeManual({ chords: manualChords, filters }, signal)); }}
             isAnalyzing={isAnalyzing}
           />
         )}
@@ -203,6 +232,7 @@ export default function App(): JSX.Element {
               analysis={result.analysis}
               file={result.file}
               onChordEdit={handleChordEdit}
+              isUpdating={isAnalyzing || isEditingChord}
             />
             <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
           </div>
