@@ -179,6 +179,74 @@ def test_correct_analysis_rejects_bad_chord_or_index(index: int, chord: str) -> 
     assert response.status_code == 422
 
 
+@pytest.fixture
+def analyzed_progression() -> dict:
+    return {
+        "fileName": "recording.wav",
+        "keyRoot": "C",
+        "keyMode": "major",
+        "keyStatus": "estimated",
+        "progression": [
+            {"chord": "C", "degree": "I", "start": 0, "end": 1},
+            {"chord": "Am", "degree": "vi", "start": 2, "end": 3},
+        ],
+        "suggestion": {"candidates": [], "rationale": "Previous suggestion."},
+    }
+
+
+@pytest.mark.parametrize(("index", "start", "end", "expected"), [
+    (0, 0, 0.5, [("F/A", 0, 0.5), ("C", 0.5, 1), ("Am", 2, 3)]),
+    (1, 1, 2, [("C", 0, 1), ("F/A", 1, 2), ("Am", 2, 3)]),
+    (1, 0.5, 2.5, [("C", 0, 0.5), ("F/A", 0.5, 2.5), ("Am", 2.5, 3)]),
+    (2, 2.5, 3, [("C", 0, 1), ("Am", 2, 2.5), ("F/A", 2.5, 3)]),
+    (2, 3, 4, [("C", 0, 1), ("Am", 2, 3), ("F/A", 3, 4)]),
+])
+def test_insert_chord_keeps_segments_in_order_and_recomputes_analysis(
+    index: int, start: float, end: float, expected: list[tuple[str, float, float]],
+    analyzed_progression: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from musaic import pipeline
+
+    def predict(chords: list[str]) -> list[str]:
+        assert chords == [chord for chord, _, _ in expected]
+        return ["G"]
+
+    monkeypatch.setattr(pipeline, "predict_next_chords", predict)
+    response = client.post("/api/analyze/insert", json={
+        "analysis": analyzed_progression,
+        "index": index,
+        "chord": "f/a",
+        "start": start,
+        "end": end,
+        "duration": 4,
+    })
+    assert response.status_code == 200
+    updated = response.json()
+    assert [(event["chord"], event["start"], event["end"]) for event in updated["progression"]] == expected
+    assert updated["progression"][index]["degree"] == "IV"
+    assert [candidate["chord"] for candidate in updated["suggestion"]["candidates"]] == ["G"]
+
+
+def test_insert_chord_into_empty_progression(analyzed_progression: dict) -> None:
+    analyzed_progression["progression"] = []
+    response = client.post("/api/analyze/insert", json={
+        "analysis": analyzed_progression, "index": 0, "chord": "Dm", "start": 0, "end": 1,
+    })
+    assert response.status_code == 200
+    assert response.json()["progression"] == [{"chord": "Dm", "degree": "ii", "start": 0, "end": 1}]
+
+
+@pytest.mark.parametrize(("index", "start", "end"), [(3, 2, 3), (1, 1.5, 1.5), (1, 0, 2), (1, 1, 3), (2, 3, 5)])
+def test_insert_chord_rejects_invalid_timing_or_position(
+    index: int, start: float, end: float, analyzed_progression: dict,
+) -> None:
+    response = client.post("/api/analyze/insert", json={
+        "analysis": analyzed_progression, "index": index, "chord": "F",
+        "start": start, "end": end, "duration": 4,
+    })
+    assert response.status_code == 422
+
+
 def test_chat_passes_analysis_into_rag(monkeypatch: pytest.MonkeyPatch) -> None:
     import json
     from collections.abc import Sequence

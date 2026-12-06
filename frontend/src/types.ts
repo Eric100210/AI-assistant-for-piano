@@ -51,6 +51,15 @@ export interface ChordCorrection {
   chord: string | null;
 }
 
+export interface ChordInsertion extends ChordCorrection {
+  chord: string;
+  start: number;
+  end: number;
+  duration: number | null;
+}
+
+export type ChordEdit = Omit<ChordCorrection, "analysis"> | Omit<ChordInsertion, "analysis">;
+
 /** Rôles possibles d'un message de chat. */
 export type ChatRole = "user" | "assistant";
 

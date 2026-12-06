@@ -57,6 +57,17 @@ class ChordCorrection(BaseModel):
     chord: str | None = Field(max_length=32)
 
 
+class ChordInsertion(BaseModel):
+    """Insert a chord at an index in the recording's progression."""
+
+    analysis: Analysis
+    index: int = Field(ge=0)
+    chord: str = Field(min_length=1, max_length=32)
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+    duration: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+
 class ChatMessage(BaseModel):
     """A message in the conversation with the theory assistant."""
 

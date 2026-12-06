@@ -5,8 +5,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from musaic.api.schemas import Analysis, ChordCorrection
-from musaic.api.services import analyze_audio, correct_chord
+from musaic.api.schemas import Analysis, ChordCorrection, ChordInsertion
+from musaic.api.services import analyze_audio, correct_chord, insert_chord
 from musaic.audio.transcriber import AudioDecodeError
 
 router = APIRouter(tags=["analysis"])
@@ -61,5 +61,14 @@ def correct_analysis(correction: ChordCorrection) -> Analysis:
     """Refresh the analysis after the pianist corrects a chord label."""
     try:
         return correct_chord(correction)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/analyze/insert", response_model=Analysis)
+def insert_into_analysis(insertion: ChordInsertion) -> Analysis:
+    """Refresh the analysis after the pianist adds a timed chord."""
+    try:
+        return insert_chord(insertion)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

@@ -94,14 +94,6 @@ export function Check(props: IconProps): JSX.Element {
   );
 }
 
-export function ArrowRight(props: IconProps): JSX.Element {
-  return (
-    <svg {...base} {...props}>
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </svg>
-  );
-}
-
 export function Copy(props: IconProps): JSX.Element {
   return (
     <svg {...base} {...props}>

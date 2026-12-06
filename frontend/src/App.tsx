@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 
-import { analyzeAudio, correctChord, sendMessage } from "./api/client";
+import { analyzeAudio, saveChordEdit, sendMessage } from "./api/client";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { AnalyzingPanel } from "./components/AnalyzingPanel";
 import { AppHeader } from "./components/AppHeader";
 import { ChatPanel } from "./components/ChatPanel";
 import { UploadPanel } from "./components/UploadPanel";
-import type { Analysis, ChatMessage } from "./types";
+import type { Analysis, ChatMessage, ChordEdit } from "./types";
 import styles from "./App.module.css";
 
 let messageCounter = 0;
@@ -69,9 +69,9 @@ export default function App(): JSX.Element {
     }
   }
 
-  async function handleCorrectChord(index: number, chord: string | null): Promise<Analysis> {
+  async function handleChordEdit(edit: ChordEdit): Promise<Analysis> {
     if (!recording) throw new Error("Select a recording to edit its chords.");
-    const updated = await correctChord({ analysis: recording.analysis, index, chord });
+    const updated = await saveChordEdit(recording.analysis, edit);
     setRecording((current) => current === recording ? { ...current, analysis: updated } : current);
     return updated;
   }
@@ -164,7 +164,7 @@ export default function App(): JSX.Element {
             <AnalysisPanel
               analysis={recording.analysis}
               file={recording.file}
-              onCorrectChord={handleCorrectChord}
+              onChordEdit={handleChordEdit}
             />
             <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
           </div>

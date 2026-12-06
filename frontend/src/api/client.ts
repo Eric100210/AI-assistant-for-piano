@@ -1,4 +1,4 @@
-import type { Analysis, ChatMessage, ChordCorrection } from "../types";
+import type { Analysis, ChatMessage, ChordEdit } from "../types";
 
 // =============================================================================
 // Client API
@@ -53,13 +53,14 @@ export async function analyzeAudio(file: File): Promise<Analysis> {
   return (await res.json()) as Analysis;
 }
 
-export async function correctChord(correction: ChordCorrection): Promise<Analysis> {
+export async function saveChordEdit(analysis: Analysis, edit: ChordEdit): Promise<Analysis> {
+  const action = "start" in edit ? "insert" : "correct";
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/analyze/correct`, {
+    res = await fetch(`${API_BASE}/analyze/${action}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(correction),
+      body: JSON.stringify({ analysis, ...edit }),
     });
   } catch {
     throw new Error("Analysis server unreachable. Try saving again.");

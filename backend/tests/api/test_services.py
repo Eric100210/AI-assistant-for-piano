@@ -38,4 +38,4 @@ def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -
     assert analysis.suggestion.candidates[0].chord == "E"
     assert analysis.suggestion.candidates[0].matchKind == "model"
     assert analysis.suggestion.candidates[0].referenceId is None
-    assert "ChordSeqAI" in analysis.suggestion.rationale
+    assert "ranked" in analysis.suggestion.rationale

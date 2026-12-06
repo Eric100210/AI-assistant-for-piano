@@ -11,6 +11,7 @@ from musaic.api.schemas import (
     ChatMessage,
     ChordCorrection,
     ChordEvent,
+    ChordInsertion,
     DetectedChord,
     Suggestion,
 )
@@ -46,27 +47,70 @@ def correct_chord(correction: ChordCorrection) -> Analysis:
     if correction.index >= len(analysis.progression):
         raise ValueError("This chord segment is no longer available.")
 
-    chord = correction.chord
-    if chord is not None:
-        chord = chord.strip().replace("♭", "b").replace("♯", "#")
-        symbol, slash, bass = chord.rpartition("/")
-        if not slash or bass == "9":
-            symbol, slash, bass = chord, "", ""
-        symbol = symbol[:1].upper() + symbol[1:]
-        bass = bass[:1].upper() + bass[1:]
-        try:
-            chord_to_parse = symbol.replace("6/9", "69")
-            if "/" in chord_to_parse:
-                raise ValueError("Invalid chord extension.")
-            parsed = Chord(chord_to_parse)
-            if enharmonic_to_sharp(parsed.root) not in SEMIS:
-                raise ValueError("Invalid root.")
-            if slash and enharmonic_to_sharp(bass) not in SEMIS:
-                raise ValueError("Invalid bass note.")
-        except ValueError as error:
-            raise ValueError("Enter a chord symbol such as Am, Bb7 or C/E.") from error
-        chord = symbol + slash + bass
+    segments = _chord_segments(analysis)
+    segments[correction.index]["chord"] = (
+        _normalize_chord(correction.chord) if correction.chord is not None else None
+    )
+    return _reanalyze_progression(analysis, segments)
 
+
+def insert_chord(insertion: ChordInsertion) -> Analysis:
+    analysis = insertion.analysis
+    index = insertion.index
+    start, end = insertion.start, insertion.end
+    if index > len(analysis.progression):
+        raise ValueError("This insertion point is no longer available.")
+    if end <= start:
+        raise ValueError("The end time must be after the start time.")
+    if insertion.duration is not None and end > insertion.duration:
+        raise ValueError("The chord must end within the recording.")
+
+    chord = _normalize_chord(insertion.chord)
+    segments = _chord_segments(analysis)
+    previous = segments[index - 1] if index > 0 else None
+    following = segments[index] if index < len(segments) else None
+    if (previous is not None and start <= previous["start"]) or (
+        following is not None and end >= following["end"]
+    ):
+        raise ValueError("Choose times that leave room for the neighboring chords.")
+
+    if previous is not None:
+        previous["end"] = min(previous["end"], start)
+    if following is not None:
+        following["start"] = max(following["start"], end)
+    segments.insert(index, {"chord": chord, "start": start, "end": end})
+    return _reanalyze_progression(analysis, segments)
+
+
+def _normalize_chord(chord: str) -> str:
+    chord = chord.strip().replace("♭", "b").replace("♯", "#")
+    symbol, slash, bass = chord.rpartition("/")
+    if not slash or bass == "9":
+        symbol, slash, bass = chord, "", ""
+    symbol = symbol[:1].upper() + symbol[1:]
+    bass = bass[:1].upper() + bass[1:]
+    try:
+        chord_to_parse = symbol.replace("6/9", "69")
+        if "/" in chord_to_parse:
+            raise ValueError("Invalid chord extension.")
+        parsed = Chord(chord_to_parse)
+        if enharmonic_to_sharp(parsed.root) not in SEMIS:
+            raise ValueError("Invalid root.")
+        if slash and enharmonic_to_sharp(bass) not in SEMIS:
+            raise ValueError("Invalid bass note.")
+    except ValueError as error:
+        raise ValueError("Enter a chord symbol such as Am, Bb7 or C/E.") from error
+    return symbol + slash + bass
+
+
+def _chord_segments(analysis: Analysis) -> list[ChordSegment]:
+    return [
+        {"chord": event.chord, "start": event.start, "end": event.end}
+        for event in analysis.progression
+    ]
+
+
+def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> Analysis:
     key = None
     if analysis.keyRoot is not None:
         root = enharmonic_to_sharp(analysis.keyRoot)
@@ -74,13 +118,10 @@ def correct_chord(correction: ChordCorrection) -> Analysis:
             raise ValueError("The estimated key has an invalid root.")
         key = root + ("m" if analysis.keyMode == "minor" else "")
 
-    segments: list[ChordSegment] = [
-        {"chord": event.chord, "start": event.start, "end": event.end}
-        for event in analysis.progression
-    ]
-    segments[correction.index]["chord"] = chord
     key_estimate = KeyEstimate(key, analysis.keyStatus, analysis.alternativeKey)
-    return _build_analysis(analyze_progression(segments, key_estimate), analysis.fileName)
+    return _build_analysis(
+        analyze_progression(segments, key_estimate), analysis.fileName
+    )
 
 
 def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
@@ -91,15 +132,19 @@ def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
     ]
 
     if candidates:
-        rationale = "ChordSeqAI ranked these continuations from the final confirmed chords."
+        rationale = (
+            "Our model ranked these continuations from the final confirmed chords."
+        )
     elif result.suggestion_error:
         rationale = result.suggestion_error
     elif not result.progression:
         rationale = "No chords were detected in this recording."
     elif result.progression[-1].chord is None:
-        rationale = "The ending is harmonically unclear, so no continuation was inferred."
+        rationale = (
+            "The ending is harmonically unclear, so no continuation was inferred."
+        )
     else:
-        rationale = "ChordSeqAI could not match the final chord to its vocabulary."
+        rationale = "Our model could not match the final chord to its vocabulary."
 
     return Analysis(
         fileName=file_name,

@@ -87,11 +87,20 @@
 }
 
 /* --------------------------- Progression -------------------------------- */
-.progression {
+.progression,
+.chordSlot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.progression {
+  flex-wrap: wrap;
+}
+
+.chordSlot {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chordChip {
@@ -171,10 +180,42 @@
   color: var(--text-muted);
 }
 
-.arrow {
+.addButton {
   display: grid;
   place-items: center;
-  color: var(--text-dim);
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.addButton:hover:not(:disabled),
+.addButton[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: rgba(185, 160, 141, 0.14);
+}
+
+.addButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.timeField {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.timeField .chordInput {
+  width: 8rem;
 }
 
 /* ---------------------------- Suggestion -------------------------------- */
