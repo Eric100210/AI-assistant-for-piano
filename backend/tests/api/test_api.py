@@ -23,7 +23,7 @@ def test_health() -> None:
 
 def test_chat_validates_request_body() -> None:
     # Un corps sans "query" doit être rejeté par Pydantic (422) avant
-    # même d'atteindre la logique RAG (donc sans besoin d'Ollama).
+    # même d'appeler Ollama.
     response = client.post("/api/chat", json={})
     assert response.status_code == 422
 
@@ -404,33 +404,32 @@ def test_insert_chord_rejects_invalid_timing_or_position(
     assert response.status_code == 422
 
 
-def test_chat_passes_analysis_into_rag_with_a_legacy_payload(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
     import json
-    from collections.abc import Sequence
 
-    from langchain_core.messages import BaseMessage
+    from ollama import ChatResponse, Message
 
-    from musaic.api.routers import chat
-    from musaic.rag.retrieval import RecordingContext
+    from musaic import chat
+    from musaic.config import LLM_MODEL
 
-    def answer_question(
-        query: str, history: Sequence[BaseMessage], *, context: RecordingContext | None = None
-    ) -> str:
-        assert query == "Why E?"
-        assert not history
-        assert context is not None
-        analysis = json.loads(context.summary)
-        assert context.key_mode == "minor"
-        assert context.key_root == "A"
-        assert analysis["progression"][0]["chord"] == "Am"
-        assert analysis["suggestion"]["candidates"] == [{"chord": "E", "degree": "V"}]
-        return "E is the major dominant in A minor."
+    calls = []
 
-    monkeypatch.setattr(chat, "answer_question", answer_question)
+    class OllamaClient:
+        def chat(self, *, model: str, messages: list[Message], options: dict) -> ChatResponse:
+            calls.append(messages)
+            assert model == LLM_MODEL
+            assert options == {"temperature": 0}
+            return ChatResponse(message=Message(role="assistant", content="E is the major dominant in A minor."))
+
+    monkeypatch.setattr(chat, "get_client", OllamaClient)
     response = client.post(
         "/api/chat",
         json={
             "query": "Why E?",
+            "history": [
+                {"id": "1", "role": "user", "content": "What could I play?"},
+                {"id": "2", "role": "assistant", "content": "Try E."},
+            ],
             "analysis": {
                 "fileName": "recording.wav",
                 "keyRoot": "A",
@@ -446,3 +445,22 @@ def test_chat_passes_analysis_into_rag_with_a_legacy_payload(monkeypatch: pytest
 
     assert response.status_code == 200
     assert response.json() == {"response": "E is the major dominant in A minor."}
+    assert len(calls) == 1
+    system, prior_question, prior_answer, question = calls[0]
+    assert system.role == "system"
+    assert "a practical piano improvisation teacher" in system.content
+    assert "a short playable example and a variation" in system.content
+    assert "in Am natural minor, v is Em" in system.content
+    assert "In Am harmonic minor, V is E" in system.content
+    assert (prior_question.role, prior_question.content) == ("user", "What could I play?")
+    assert (prior_answer.role, prior_answer.content) == ("assistant", "Try E.")
+    assert question.role == "user"
+    query, summary = question.content.split("\nProgression analysis: ", 1)
+    assert query == "Original question: Why E?"
+    analysis = json.loads(summary)
+    assert analysis["keyMode"] == "minor"
+    assert analysis["keyRoot"] == "A"
+    assert analysis["progression"][0]["chord"] == "Am"
+    assert analysis["suggestion"]["candidates"] == [{"chord": "E", "degree": "V"}]
+    assert "fileName" not in analysis
+    assert "branches" not in analysis["suggestion"]

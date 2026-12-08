@@ -62,19 +62,14 @@ MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
 ## Enable the theory chat
 
 The optional chat discusses the chords and suggested continuations, explains
-their musical effect and offers playable variations. Chroma retrieves relevant
-scale lessons and example progressions, and Ollama uses them to answer the
-question. [Browse the knowledge base](backend/data/rag_knowledge)
+their musical effect and offers playable variations. Ollama receives the
+conversation and the current analysis.
 
-With Ollama running, pull the two chat dependencies and build the index.
+With Ollama running (type ollama in bash), download the chat model.
 
 ```bash
 ollama pull llama3.2:3b
-ollama pull nomic-embed-text
-make ingest
 ```
-
-Run `make ingest` after changing the knowledge-base files.
 
 ## Command line
 

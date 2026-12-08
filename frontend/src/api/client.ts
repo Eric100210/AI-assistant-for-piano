@@ -14,9 +14,7 @@ import type {
 //     musaic-api        # ou : uvicorn musaic.api.main:app --reload --port 8000
 //     npm run dev       # dans frontend/
 //
-// ⚠️ `POST /api/chat` a besoin qu'Ollama tourne et que la base Chroma soit
-// construite (`make ingest`) ; sinon l'assistant répondra
-// par le message d'erreur de repli.
+// `POST /api/chat` nécessite Ollama avec le modèle llama3.2:3b.
 // =============================================================================
 
 /** Préfixe de l'API (le dev server Vite proxyfie `/api` vers FastAPI). */

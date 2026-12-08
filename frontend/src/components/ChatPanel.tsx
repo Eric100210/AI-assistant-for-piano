@@ -7,13 +7,13 @@ import styles from "./ChatPanel.module.css";
 
 interface ChatPanelProps {
   messages: ChatMessage[];
-  /** Appelé à l'envoi d'une question à l'assistant RAG (`POST /api/chat`). */
+  /** Appelé à l'envoi d'une question à l'assistant Ollama (`POST /api/chat`). */
   onSend: (query: string) => void;
   /** Vrai pendant que l'assistant « réfléchit ». */
   isThinking: boolean;
 }
 
-/** Étape 3 — conversation avec l'assistant musical (RAG). */
+/** Étape 3 — conversation avec l'assistant musical. */
 export function ChatPanel({ messages, onSend, isThinking }: ChatPanelProps): JSX.Element {
   const [value, setValue] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
@@ -36,7 +36,7 @@ export function ChatPanel({ messages, onSend, isThinking }: ChatPanelProps): JSX
       icon={<Book width={19} height={19} />}
       title="Chat"
       subtitle="About your progression"
-      action={<span className={styles.ragBadge}>local</span>}
+      action={<span className={styles.localBadge}>local</span>}
     >
       <div className={styles.chat}>
         <div className={styles.messages}>

@@ -97,7 +97,7 @@ export interface ManualProgression {
 /** Rôles possibles d'un message de chat. */
 export type ChatRole = "user" | "assistant";
 
-/** Un message dans la conversation avec l'assistant théorique (RAG). */
+/** Un message dans la conversation avec l'assistant théorique. */
 export interface ChatMessage {
   id: string;
   role: ChatRole;

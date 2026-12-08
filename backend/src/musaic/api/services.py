@@ -3,12 +3,10 @@
 from pathlib import Path
 from typing import Literal
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pychord import Chord
 
 from musaic.api.schemas import (
     Analysis,
-    ChatMessage,
     ChordCorrection,
     ChordEvent,
     ChordInsertion,
@@ -214,17 +212,3 @@ def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
         filters=result.filters,
         continuationLength=result.continuation_length,
     )
-
-
-def build_history_messages(history: list[ChatMessage]) -> list[BaseMessage]:
-    """Convertit l'historique (contrat API) en messages LangChain.
-
-    Le front envoie l'historique à chaque requête : l'API reste sans état.
-    """
-    messages: list[BaseMessage] = []
-    for message in history:
-        if message.role == "user":
-            messages.append(HumanMessage(content=message.content))
-        else:
-            messages.append(AIMessage(content=message.content))
-    return messages

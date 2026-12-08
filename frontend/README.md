@@ -42,8 +42,8 @@ npm run preview    # preview the build
 npm run typecheck  # type checking only
 ```
 
-The theory chat requires Ollama (`llama3.2:3b` and `nomic-embed-text`) and a Chroma
-index built with `make ingest`. Both analysis modes use the bundled ChordSeqAI model.
+The theory chat requires Ollama with `llama3.2:3b`. Both analysis modes use
+the bundled ChordSeqAI model.
 
 ## User flow
 
@@ -75,7 +75,7 @@ frontend/
 │       ├── AnalyzingPanel.tsx   # loading state
 │       ├── AnalysisPanel.tsx    # step 2 — key, chords, ranked continuations
 │       ├── ContinuationExplorer.tsx # expandable chord branches
-│       ├── ChatPanel.tsx        # step 3 — RAG conversation
+│       ├── ChatPanel.tsx        # step 3 — Ollama conversation
 │       └── Icons.tsx            # SVG icons
 ```
 

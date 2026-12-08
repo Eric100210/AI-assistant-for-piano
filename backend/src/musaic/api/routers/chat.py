@@ -1,22 +1,22 @@
-"""Chat route for the theory assistant (RAG)."""
+"""Chat route for the theory assistant."""
 
 from fastapi import APIRouter
+from ollama import Message
 
 from musaic.api.schemas import ChatRequest, ChatResponse
-from musaic.api.services import build_history_messages
-from musaic.rag.retrieval import RecordingContext, answer_question
+from musaic.chat import RecordingContext, answer_question
 
 router = APIRouter(tags=["chat"])
 
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest) -> ChatResponse:
-    """Answer a question about the progression (RAG over the theory courses).
+    """Answer a question about the progression.
 
     The API is stateless: the frontend sends the conversation history in
     ``payload.history`` with every request.
     """
-    history = build_history_messages(payload.history)
+    history = [Message(role=message.role, content=message.content) for message in payload.history]
     context = None
     if (analysis := payload.analysis) is not None:
         context = RecordingContext(

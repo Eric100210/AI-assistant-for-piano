@@ -3,13 +3,14 @@
 import argparse
 from collections.abc import Sequence
 
+from ollama import Message
+
+from musaic.chat import RecordingContext, answer_question
 from musaic.config import TEST_AUDIO_LONGER_PATH
 from musaic.pipeline import RecordingAnalysis, analyze_recording
-from musaic.rag.chat import LLMChat
-from musaic.rag.retrieval import RecordingContext
 
 
-def asking_rag(result: RecordingAnalysis) -> None:
+def start_assistant(result: RecordingAnalysis) -> None:
     progression = ", ".join(
         f"{event.chord} ({event.degree})" if event.degree else event.chord or "unclear harmony"
         for event in result.progression
@@ -28,14 +29,20 @@ def asking_rag(result: RecordingAnalysis) -> None:
     else:
         query = "Suggest a continuation I can play and briefly explain its effect."
 
-    LLMChat().start_chat(
-        initial_query=query,
-        context=RecordingContext(
-            summary=summary,
-            key_mode=("minor" if result.key.endswith("m") else "major") if result.key else None,
-            key_root=result.key.removesuffix("m") if result.key else None,
-        ),
+    context = RecordingContext(
+        summary=summary,
+        key_mode=("minor" if result.key.endswith("m") else "major") if result.key else None,
+        key_root=result.key.removesuffix("m") if result.key else None,
     )
+    history: list[Message] = []
+    while True:
+        response = answer_question(query, history, context=context)
+        history.extend([Message(role="user", content=query), Message(role="assistant", content=response)])
+        print(f"MusAIc: {response}")
+        query = input("Your question: ")
+        if query.lower() in {"exit", "quit", "q"}:
+            print("Goodbye!")
+            break
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -63,7 +70,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("Suggested next chords:", ", ".join(event.chord for event in result.suggestions))
     elif result.suggestion_error:
         print(result.suggestion_error)
-    asking_rag(result)
+    start_assistant(result)
 
 
 if __name__ == "__main__":

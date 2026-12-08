@@ -1,6 +1,6 @@
 """Couche HTTP (FastAPI) de MusAIc.
 
-Expose le cœur ``musaic`` (pipeline audio, moteur musical, RAG) sous forme
+Expose le cœur ``musaic`` (pipeline audio, moteur musical, chat Ollama) sous forme
 d'API REST consommée par le front (``frontend/``).
 
 Sous-modules :

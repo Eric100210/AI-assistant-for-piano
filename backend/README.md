@@ -9,7 +9,7 @@ ChordSeqAI suggestions and theory chat through FastAPI.
 - **FastAPI** + **uvicorn** for the HTTP layer
 - **Basic Pitch** for audio transcription and **pychord** for chord symbols
 - **ONNX Runtime** / **ChordSeqAI** for chord continuations
-- **LangChain** + **Chroma** + **Ollama** for the RAG
+- **Ollama** for the contextual theory chat
 
 ## Getting started
 
@@ -51,7 +51,6 @@ after a selected prefix with the same model filters. [ChordSeqAI model documenta
 
 ```bash
 make test               # tests (pytest)
-make ingest             # rebuild the Chroma store
 ```
 
 Direct equivalents:
@@ -59,7 +58,6 @@ Direct equivalents:
 ```bash
 cd backend
 python -m pytest
-PYTHONPATH=src python -m musaic.rag.ingestion
 ```
 
 ## Structure
@@ -74,22 +72,20 @@ backend/
 │   ├── api/                # FastAPI app (routers, schemas, services)
 │   ├── audio/              # transcription + chord detection
 │   ├── engine/             # tonal analysis and ChordSeqAI inference
-│   └── rag/                # ingestion, retrieval, chat
+│   └── chat.py             # Ollama conversation and system prompt
 ├── tests/                  # pytest test suites
-├── data/                   # knowledge base + test audio
-└── db/                     # persisted Chroma store (generated, not versioned)
+└── data/                   # test audio
 ```
 
-`config.py` resolves paths from `backend/`, so `data/` and `db/` are always found
+`config.py` resolves paths from `backend/`, so `data/` is always found
 regardless of the current working directory. The `MUSAIC_ROOT` environment
 variable can override this root.
 
-## Required Ollama models
+## Ollama chat
 
 ```bash
-ollama pull llama3.2:3b       # LLM
-ollama pull nomic-embed-text  # embeddings
+ollama pull llama3.2:3b
 ```
 
 The bundled ONNX model serves audio and manual suggestions. `POST /api/chat`
-requires Ollama and a Chroma index built with `make ingest`.
+sends the current analysis and conversation to Ollama.
