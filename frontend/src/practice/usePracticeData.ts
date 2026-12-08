@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import { type Profile, type Session } from "./progress";
+import { sameChords, type Favorite, type Profile, type Session } from "./progress";
 import { questionCount, topics, type TestTarget } from "./theory";
 
 const prefix = "musaic.practice.v1.";
 const profileKey = prefix + "profile";
+const favoritePrefix = prefix + "favorite.";
 const sessionPrefix = prefix + "session.";
 const emptyProfile: Profile = { nickname: "", level: "" };
 const levels: Profile["level"][] = ["", "beginner", "intermediate", "advanced"];
@@ -12,6 +13,7 @@ const testTargets: TestTarget[] = [...topics, "mixed", "theory", "ear-basics"];
 
 interface PracticeData {
   profile: Profile;
+  favorites: Favorite[];
   sessions: Session[];
 }
 
@@ -22,6 +24,18 @@ function updateEntry(data: PracticeData, key: string, value: string | null): Pra
       return profile && typeof profile.nickname === "string" && levels.includes(profile.level)
         ? { ...data, profile }
         : data;
+    }
+    if (key.startsWith(favoritePrefix)) {
+      const id = key.slice(favoritePrefix.length);
+      if (value === null) return { ...data, favorites: data.favorites.filter((favorite) => favorite.id !== id) };
+      const favorite = JSON.parse(value) as Favorite | null;
+      if (!favorite || typeof favorite.name !== "string" || !Array.isArray(favorite.chords)
+        || !favorite.chords.length || !favorite.chords.every((chord) => typeof chord === "string" && chord.length)) return data;
+      const entry = { ...favorite, id };
+      const favorites = data.favorites.some((existing) => existing.id === id)
+        ? data.favorites.map((existing) => existing.id === id ? entry : existing)
+        : [...data.favorites, entry];
+      return { ...data, favorites };
     }
     if (key.startsWith(sessionPrefix)) {
       const id = key.slice(sessionPrefix.length);
@@ -42,7 +56,7 @@ function updateEntry(data: PracticeData, key: string, value: string | null): Pra
 }
 
 function readData(pending?: ReadonlyMap<string, string | null>) {
-  let data: PracticeData = { profile: emptyProfile, sessions: [] };
+  let data: PracticeData = { profile: emptyProfile, favorites: [], sessions: [] };
   let storageError = false;
   try {
     const storage = window.localStorage;
@@ -105,5 +119,12 @@ export function usePracticeData() {
     retry: flush,
     saveProfile: (profile: Profile) => write(profileKey, profile),
     saveSession: (session: Session) => write(sessionPrefix + session.id, session),
+    addFavorite(chords: string[], name: string) {
+      if (!chords.length || current.current.favorites.some((favorite) => sameChords(favorite.chords, chords))) return;
+      const id = newRecordId();
+      write(favoritePrefix + id, { id, name, chords });
+    },
+    saveFavorite: (favorite: Favorite) => write(favoritePrefix + favorite.id, favorite),
+    deleteFavorite: (id: string) => write(favoritePrefix + id, null),
   };
 }

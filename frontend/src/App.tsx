@@ -12,6 +12,7 @@ import { UploadPanel } from "./components/UploadPanel";
 import { pages, useNavigation } from "./navigation";
 import { Practice } from "./practice/Practice";
 import { ProfilePage } from "./practice/ProfilePage";
+import { sameChords, type Favorite } from "./practice/progress";
 import { usePracticeData } from "./practice/usePracticeData";
 import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
 import styles from "./App.module.css";
@@ -66,13 +67,21 @@ export default function App(): JSX.Element {
   const explorerRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const previousPage = useRef(page);
+  const pendingEditorFocus = useRef(false);
 
   useEffect(() => {
     document.title = `MusAIc · ${pages[page].label}`;
     if (previousPage.current === page) return;
     previousPage.current = page;
     window.scrollTo(0, 0);
-    mainRef.current?.querySelector<HTMLElement>(`[data-page="${page}"] h1`)?.focus({ preventScroll: true });
+    if (page === "chords" && pendingEditorFocus.current) {
+      pendingEditorFocus.current = false;
+      const progression = mainRef.current?.querySelector<HTMLElement>("[aria-label='Selected progression']");
+      progression?.scrollIntoView({ block: "center" });
+      progression?.focus({ preventScroll: true });
+    } else {
+      mainRef.current?.querySelector<HTMLElement>(`[data-page="${page}"] h1`)?.focus({ preventScroll: true });
+    }
   }, [page]);
 
   useEffect(() => {
@@ -206,6 +215,28 @@ export default function App(): JSX.Element {
     setMode(next);
   }
 
+  function isFavorite(chords: string[]): boolean {
+    return practice.data.favorites.some((favorite) => sameChords(favorite.chords, chords));
+  }
+
+  function saveFavorite(chords: string[], continuation = false): void {
+    const preview = chords.slice(0, 4).join(" → ") + (chords.length > 4 ? " …" : "");
+    practice.addFavorite(chords, continuation ? `Continuation · ${preview}` : preview);
+  }
+
+  function openFavorite(favorite: Favorite): void {
+    if (!sameChords(manualChords, favorite.chords)) {
+      if (manualChords.length && !window.confirm("Replace the progression in your manual editor?")) return;
+      handleReset();
+      setManualChords(favorite.chords);
+    } else if (mode !== "manual") {
+      handleReset();
+    }
+    setMode("manual");
+    pendingEditorFocus.current = true;
+    navigate("chords");
+  }
+
   return (
     <div className={styles.app}>
       <AppHeader page={page} onNavigate={navigate} />
@@ -269,6 +300,8 @@ export default function App(): JSX.Element {
           {mode === "manual" && (
             <ManualPanel
               chords={manualChords}
+              isFavorite={isFavorite(manualChords)}
+              onSaveFavorite={() => saveFavorite(manualChords)}
               onChange={(chords) => {
                 setManualChords(chords);
                 if (result || error) handleReset();
@@ -293,6 +326,8 @@ export default function App(): JSX.Element {
                 onChordEdit={handleChordEdit}
                 onExplore={canExplore ? openExplorer : undefined}
                 isUpdating={isAnalyzing || isEditingChord}
+                isFavorite={isFavorite}
+                onSaveFavorite={saveFavorite}
               />
               <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
             </div>
@@ -312,8 +347,13 @@ export default function App(): JSX.Element {
         <div data-page="profile" hidden={page !== "profile"}>
           <ProfilePage
             profile={practice.data.profile}
+            favorites={practice.data.favorites}
             sessions={practice.data.sessions}
             onSaveProfile={practice.saveProfile}
+            onSaveFavorite={practice.saveFavorite}
+            onDeleteFavorite={practice.deleteFavorite}
+            onOpenFavorite={openFavorite}
+            onOpenChords={() => navigate("chords")}
           />
         </div>
       </main>

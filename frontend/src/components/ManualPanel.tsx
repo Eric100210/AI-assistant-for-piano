@@ -9,6 +9,8 @@ interface ManualPanelProps {
   chords: string[];
   onChange: (chords: string[]) => void;
   onAnalyze: () => void;
+  onSaveFavorite: () => void;
+  isFavorite: boolean;
   isAnalyzing: boolean;
 }
 
@@ -45,7 +47,7 @@ function findChords(catalog: string[][], query: string): string[] {
   return [...new Set([...exact, ...startsWith, ...includes])];
 }
 
-export function ManualPanel({ chords, onChange, onAnalyze, isAnalyzing }: ManualPanelProps): JSX.Element {
+export function ManualPanel({ chords, onChange, onAnalyze, onSaveFavorite, isFavorite, isAnalyzing }: ManualPanelProps): JSX.Element {
   const [catalog, setCatalog] = useState<string[][] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -87,7 +89,7 @@ export function ManualPanel({ chords, onChange, onAnalyze, isAnalyzing }: Manual
         <div className={styles.progressionRow}>
           <div className={styles.progression}>
             {chords.length ? (
-              <ol className={styles.strip} ref={strip} aria-label="Selected progression">
+              <ol className={styles.strip} ref={strip} aria-label="Selected progression" tabIndex={-1}>
                 {chords.map((chord, index) => (
                   <li key={`${index}-${chord}`} className={styles.selectedChord}>
                     <span>{chord}</span>
@@ -104,9 +106,16 @@ export function ManualPanel({ chords, onChange, onAnalyze, isAnalyzing }: Manual
               </ol>
             ) : <p className={styles.empty}>Select chords in the order you play them.</p>}
           </div>
-          <button type="button" className={styles.predict} disabled={!chords.length || isAnalyzing} onClick={onAnalyze}>
-            {isAnalyzing ? "Analyzing…" : "Suggest next chords"}
-          </button>
+          <div className={styles.actions}>
+            <button type="button" className={styles.predict} disabled={!chords.length || isAnalyzing} onClick={onAnalyze}>
+              {isAnalyzing ? "Analyzing…" : "Suggest next chords"}
+            </button>
+            {chords.length > 0 && (
+              <button type="button" className={styles.save} disabled={isFavorite} onClick={onSaveFavorite}>
+                {isFavorite ? "Saved to favorites" : "Save progression"}
+              </button>
+            )}
+          </div>
         </div>
 
         <details open className={styles.catalog}>

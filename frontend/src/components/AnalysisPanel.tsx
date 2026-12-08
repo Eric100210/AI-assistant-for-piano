@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { knownChords, withContinuation } from "../practice/progress";
 import type { Analysis, ChordEdit, DetectedChord } from "../types";
 import { Activity, Check, Copy, Sparkles } from "./Icons";
 import { Panel } from "./Panel";
@@ -12,13 +13,17 @@ interface AnalysisPanelProps {
   onChordEdit: (edit: ChordEdit) => Promise<Analysis>;
   onExplore?: () => void;
   isUpdating: boolean;
+  isFavorite: (chords: string[]) => boolean;
+  onSaveFavorite: (chords: string[], continuation?: boolean) => void;
 }
 
 type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
-export function AnalysisPanel({ active, analysis, file, onChordEdit, onExplore, isUpdating }: AnalysisPanelProps): JSX.Element {
+export function AnalysisPanel({ active, analysis, file, onChordEdit, onExplore, isUpdating, isFavorite, onSaveFavorite }: AnalysisPanelProps): JSX.Element {
   const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters, continuationLength } = analysis;
+  const symbols = progression.map(({ chord }) => chord);
+  const currentChords = knownChords(symbols);
   const appliedFilters = [filters?.genre, filters?.decade && `${filters.decade}s`].filter(Boolean).join(" · ");
   const timedChords = useMemo(() => progression.filter(
     (event): event is TimedChord => event.start !== null && event.end !== null,
@@ -186,18 +191,33 @@ export function AnalysisPanel({ active, analysis, file, onChordEdit, onExplore, 
           <div className={styles.suggestion}>
             {suggestion.continuations.length ? (
               <ol className={styles.candidates}>
-                {suggestion.continuations.map((sequence) => (
-                  <li key={JSON.stringify(sequence.map(({ chord }) => chord))} className={styles.candidate}>
-                    <div className={styles.sequence}>
-                      {sequence.map(({ chord, degree }, index) => (
-                        <span className={styles.sequenceStep} key={index}>
-                          {index > 0 && <span className={styles.sequenceArrow} aria-hidden="true">→</span>}
-                          <span><b>{chord}</b>{degree ? ` · ${degree}` : ""}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </li>
-                ))}
+                {suggestion.continuations.map((sequence, index) => {
+                  const chords = withContinuation(symbols, sequence.map(({ chord }) => chord));
+                  const saved = isFavorite(chords);
+                  return (
+                    <li key={JSON.stringify(sequence.map(({ chord }) => chord))} className={styles.candidate}>
+                      <div className={styles.candidateRow}>
+                        <div className={styles.sequence}>
+                          {sequence.map(({ chord, degree }, index) => (
+                            <span className={styles.sequenceStep} key={index}>
+                              {index > 0 && <span className={styles.sequenceArrow} aria-hidden="true">→</span>}
+                              <span><b>{chord}</b>{degree ? ` · ${degree}` : ""}</span>
+                            </span>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          className={styles.actionButton}
+                          disabled={saved}
+                          aria-label={saved ? `Continuation ${index + 1} saved to favorites` : `Save continuation ${index + 1}`}
+                          onClick={() => onSaveFavorite(chords, true)}
+                        >
+                          {saved ? "Saved" : "Save"}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ol>
             ) : (
               <div className={styles.suggestionHead}>
@@ -407,6 +427,14 @@ export function AnalysisPanel({ active, analysis, file, onChordEdit, onExplore, 
               <Copy width={15} height={15} />
             )}
             {copied ? "Copied" : "Copy progression"}
+          </button>
+          <button
+            type="button"
+            className={styles.actionButton}
+            disabled={!currentChords.length || isFavorite(currentChords)}
+            onClick={() => onSaveFavorite(currentChords)}
+          >
+            {isFavorite(currentChords) ? "Saved to favorites" : "Save progression"}
           </button>
         </div>
       </div>

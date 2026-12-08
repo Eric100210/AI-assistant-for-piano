@@ -250,6 +250,22 @@
   padding-inline-start: 3px;
 }
 
+.candidateRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 8px;
+}
+
+.candidateRow .actionButton {
+  min-height: 36px;
+  padding: 5px 8px;
+}
+
+.candidateRow .sequence {
+  align-self: center;
+}
+
 .sequence,
 .sequenceStep {
   display: flex;
@@ -282,6 +298,8 @@
 /* ------------------------- Copier la progression ------------------------ */
 .copyRow {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
 }
 

@@ -1,19 +1,25 @@
 import { useState } from "react";
 
-import { correctCount, targetLabel, topicScores, type Profile, type Session } from "./progress";
+import { followPage } from "../navigation";
+import { correctCount, targetLabel, topicScores, type Favorite, type Profile, type Session } from "./progress";
 import { topicInfo } from "./theory";
 import styles from "./Workspace.module.css";
 
 interface ProfilePageProps {
   profile: Profile;
+  favorites: Favorite[];
   sessions: Session[];
   onSaveProfile: (profile: Profile) => void;
+  onSaveFavorite: (favorite: Favorite) => void;
+  onDeleteFavorite: (id: string) => void;
+  onOpenFavorite: (favorite: Favorite) => void;
+  onOpenChords: () => void;
 }
 
 const dates = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 export function ProfilePage({
-  profile, sessions, onSaveProfile,
+  profile, favorites, sessions, onSaveProfile, onSaveFavorite, onDeleteFavorite, onOpenFavorite, onOpenChords,
 }: ProfilePageProps): JSX.Element {
   const history = [...sessions].sort((a, b) => b.completedAt - a.completedAt);
   return (
@@ -25,6 +31,24 @@ export function ProfilePage({
       <section className={styles.card}>
         <h2>Personal details</h2>
         <ProfileForm key={JSON.stringify(profile)} profile={profile} onSave={onSaveProfile} />
+      </section>
+      <section className={styles.card}>
+        <h2>Favorite progressions</h2>
+        {favorites.length ? (
+          <ul className={styles.rows}>
+            {favorites.map((favorite) => (
+              <FavoriteRow
+                key={favorite.id}
+                favorite={favorite}
+                onOpen={onOpenFavorite}
+                onSave={onSaveFavorite}
+                onDelete={onDeleteFavorite}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p>Save a progression or a continuation from <a href="/" onClick={(event) => followPage(event, onOpenChords)}>Chord Suggestions</a> to find it here.</p>
+        )}
       </section>
       <section className={styles.card}>
         <h2>Results by topic</h2>
@@ -87,5 +111,46 @@ function ProfileForm({ profile, onSave }: { profile: Profile; onSave: (profile: 
       </label>
       <button type="submit" className={styles.primary} disabled={!canSave}>Save profile</button>
     </form>
+  );
+}
+
+function FavoriteRow({
+  favorite, onSave, onDelete, onOpen,
+}: {
+  favorite: Favorite;
+  onSave: (favorite: Favorite) => void;
+  onDelete: (id: string) => void;
+  onOpen: (favorite: Favorite) => void;
+}): JSX.Element {
+  const [draft, setDraft] = useState<string>();
+  return (
+    <li>
+      <div>
+        <strong>{favorite.name}</strong>
+        <p className={styles.notes}>{favorite.chords.join(" → ")}</p>
+      </div>
+      {draft === undefined ? (
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} onClick={() => onOpen(favorite)}>Open in editor</button>
+          <button type="button" onClick={() => setDraft(favorite.name)}>Rename</button>
+          <button type="button" onClick={() => {
+            if (window.confirm(`Remove “${favorite.name}” from favorites?`)) onDelete(favorite.id);
+          }}>Remove</button>
+        </div>
+      ) : (
+        <form className={styles.fields} onSubmit={(event) => {
+          event.preventDefault();
+          if (!draft.trim()) return;
+          onSave({ ...favorite, name: draft.trim() });
+          setDraft(undefined);
+        }}>
+          <label>Progression name
+            <input autoFocus value={draft} maxLength={80} onChange={(event) => setDraft(event.target.value)} />
+          </label>
+          <button type="submit" className={styles.primary} disabled={!draft.trim()}>Save name</button>
+          <button type="button" onClick={() => setDraft(undefined)}>Cancel</button>
+        </form>
+      )}
+    </li>
   );
 }

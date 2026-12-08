@@ -19,6 +19,12 @@ export interface Profile {
   level: "" | "beginner" | "intermediate" | "advanced";
 }
 
+export interface Favorite {
+  id: string;
+  name: string;
+  chords: string[];
+}
+
 interface TopicScore {
   topic: Topic;
   correct: number;
@@ -57,4 +63,16 @@ export function targetLabel(target: TestTarget): string {
   if (target === "theory") return "Theory test";
   if (target === "ear-basics") return "Major or minor by ear";
   return topicInfo[target].label;
+}
+
+export function sameChords(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((chord, index) => chord === right[index]);
+}
+
+export function knownChords(progression: readonly (string | null)[]): string[] {
+  return progression.filter((chord): chord is string => chord !== null);
+}
+
+export function withContinuation(progression: readonly (string | null)[], extension: readonly string[]): string[] {
+  return [...knownChords(progression.slice(progression.lastIndexOf(null) + 1)), ...extension];
 }
