@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Analysis, ChordEdit, DetectedChord } from "../types";
-import { ContinuationExplorer } from "./ContinuationExplorer";
 import { Activity, Check, Copy, Sparkles } from "./Icons";
 import { Panel } from "./Panel";
 import styles from "./AnalysisPanel.module.css";
@@ -10,13 +9,14 @@ interface AnalysisPanelProps {
   analysis: Analysis;
   file?: File;
   onChordEdit: (edit: ChordEdit) => Promise<Analysis>;
+  onExplore?: () => void;
   isUpdating: boolean;
 }
 
 type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
-export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: AnalysisPanelProps): JSX.Element {
+export function AnalysisPanel({ analysis, file, onChordEdit, onExplore, isUpdating }: AnalysisPanelProps): JSX.Element {
   const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters, continuationLength } = analysis;
   const appliedFilters = [filters?.genre, filters?.decade && `${filters.decade}s`].filter(Boolean).join(" · ");
   const timedChords = useMemo(() => progression.filter(
@@ -174,7 +174,7 @@ export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: Analy
         <div className={styles.block}>
           <div className={styles.blockHeading}>
             <span className={styles.blockLabel}>
-              {continuationLength === 1 ? "Suggested next chords" : `Suggested continuations · ${continuationLength} new chords`}
+              {continuationLength === 1 ? "Suggested next chords" : `Suggested continuations · up to ${continuationLength} new chords`}
             </span>
             {appliedFilters && <span className={styles.appliedFilters}>{appliedFilters}</span>}
           </div>
@@ -201,10 +201,16 @@ export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: Analy
               </div>
             )}
             <p className={styles.rationale}>{suggestion.rationale}</p>
-            <ContinuationExplorer
-              key={JSON.stringify([progression.map(({ chord }) => chord), filters, continuationLength])}
-              analysis={analysis}
-            />
+            {onExplore && (
+              <button
+                type="button"
+                className={`${styles.actionButton} ${styles.exploreButton}`}
+                disabled={isUpdating}
+                onClick={onExplore}
+              >
+                Explore improvisation <span aria-hidden="true">↓</span>
+              </button>
+            )}
           </div>
         </div>
 

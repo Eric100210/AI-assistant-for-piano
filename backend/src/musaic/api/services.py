@@ -179,6 +179,8 @@ def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
         rationale = (
             "Our model ranked these continuations from the final confirmed chords."
         )
+        if any(len(sequence) < result.continuation_length for sequence in continuations):
+            rationale += " Repeated loops are shown once."
     elif result.suggestion_error:
         rationale = result.suggestion_error
     elif not result.progression:

@@ -275,6 +275,10 @@
   line-height: 1.7;
 }
 
+.exploreButton {
+  margin-top: 12px;
+}
+
 /* ------------------------- Copier la progression ------------------------ */
 .copyRow {
   display: flex;

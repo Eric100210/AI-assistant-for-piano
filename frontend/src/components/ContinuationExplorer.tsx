@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { exploreBranch } from "../api/client";
 import type { Analysis } from "../types";
+import { Sparkles } from "./Icons";
+import { Panel } from "./Panel";
 import styles from "./ContinuationExplorer.module.css";
 
 type LoadChoices = (prefix: string[], signal: AbortSignal) => Promise<string[]>;
@@ -14,43 +16,59 @@ interface ChordBranchesProps {
   loadChoices: LoadChoices;
 }
 
-export function ContinuationExplorer({ analysis }: { analysis: Analysis }): JSX.Element | null {
-  const knownChoices = new Map(analysis.suggestion.branches.map(({ prefix, choices }) => [
-    JSON.stringify(prefix), choices,
-  ]));
-  const firstChords = knownChoices.get("[]");
-  if (!firstChords?.length) return null;
+export function ContinuationExplorer({ analysis }: { analysis: Analysis }): JSX.Element {
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const area = viewport.current;
+    if (area) area.scrollLeft = (area.scrollWidth - area.clientWidth) / 2;
+  }, []);
+
+  const { progression, filters, continuationLength: length, suggestion: { branches } } = analysis;
+  const knownChoices = new Map(branches.map(({ prefix, choices }) => [JSON.stringify(prefix), choices]));
 
   async function loadChoices(prefix: string[], signal: AbortSignal): Promise<string[]> {
-    const branch = await exploreBranch({
-      prefix,
-      progression: analysis.progression.map(({ chord }) => chord),
-      filters: analysis.filters,
-    }, signal);
+    const branch = await exploreBranch({ progression: progression.map(({ chord }) => chord), filters, prefix }, signal);
     return branch.choices;
   }
 
   return (
-    <details className={styles.explorer}>
-      <summary>Explore improvisation</summary>
-      {analysis.continuationLength > 1 && <p>Open a chord to see what could follow it.</p>}
-      <ChordBranches
-        choices={firstChords}
-        prefix={[]}
-        length={analysis.continuationLength}
-        knownChoices={knownChoices}
-        loadChoices={loadChoices}
-      />
-    </details>
+    <Panel
+      title="Improvisation explorer"
+      icon={<Sparkles width={19} height={19} />}
+      subtitle={length > 1 ? `Up to ${length} new chords. Select a chord to reveal what could follow.` : undefined}
+    >
+      <div className={styles.viewport} ref={viewport} tabIndex={0} role="region" aria-label="Chord tree">
+        <div className={styles.tree}>
+          <section className={styles.root} aria-labelledby="starting-progression">
+            <h3 id="starting-progression">Starting progression</h3>
+            <ol className={styles.progression}>
+              {progression.map(({ chord }, index) => (
+                <li key={index}>
+                  {index > 0 && <span className={styles.arrow} aria-hidden="true">→</span>}
+                  {chord ?? <span aria-label="Unclear chord">—</span>}
+                </li>
+              ))}
+            </ol>
+          </section>
+          <ChordBranches
+            choices={knownChoices.get("[]") ?? []}
+            prefix={[]}
+            length={length}
+            knownChoices={knownChoices}
+            loadChoices={loadChoices}
+          />
+        </div>
+      </div>
+    </Panel>
   );
 }
 
 function ChordBranches({ choices, prefix, ...props }: ChordBranchesProps): JSX.Element {
   const canExpand = prefix.length + 1 < props.length;
   return (
-    <ul className={styles.branches}>
+    <ul className={styles.branches} role="list">
       {choices.map((chord) => (
-        <li key={chord}>
+        <li className={styles.branch} key={chord}>
           {canExpand ? (
             <ChordBranch {...props} prefix={[...prefix, chord]} />
           ) : <span className={styles.chord}>{chord}</span>}
@@ -61,14 +79,20 @@ function ChordBranches({ choices, prefix, ...props }: ChordBranchesProps): JSX.E
 }
 
 function ChordBranch({ prefix, length, knownChoices, loadChoices }: Omit<ChordBranchesProps, "choices">): JSX.Element {
-  const [opened, setOpened] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [loadedChoices, setLoadedChoices] = useState<string[]>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>();
   const pending = useRef<AbortController | null>(null);
+  const node = useRef<HTMLButtonElement>(null);
+  const childrenId = useId();
   const choices = knownChoices.get(JSON.stringify(prefix)) ?? loadedChoices;
 
   useEffect(() => () => pending.current?.abort(), []);
+
+  useLayoutEffect(() => {
+    if (expanded) node.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [expanded, choices]);
 
   async function load(): Promise<void> {
     if (choices !== undefined || pending.current) return;
@@ -90,19 +114,30 @@ function ChordBranch({ prefix, length, knownChoices, loadChoices }: Omit<ChordBr
   }
 
   return (
-    <details onToggle={(event) => {
-      if (event.target !== event.currentTarget || !event.currentTarget.open) return;
-      setOpened(true);
-      void load();
-    }}>
-      <summary className={styles.chord}>{prefix[prefix.length - 1]}</summary>
-      {opened && choices !== undefined && (choices.length ? (
-        <ChordBranches {...{ choices, prefix, length, knownChoices, loadChoices }} />
-      ) : <p className={styles.feedback}>No further chord suggestions.</p>)}
-      {isLoading && <p className={styles.feedback} role="status">Finding chords…</p>}
-      {error && <p className={styles.feedback} role="alert">
-        {error} <button type="button" onClick={() => { void load(); }}>Retry</button>
-      </p>}
-    </details>
+    <>
+      <button
+        ref={node}
+        type="button"
+        className={styles.chord}
+        aria-expanded={expanded}
+        aria-controls={childrenId}
+        onClick={() => {
+          setExpanded(!expanded);
+          if (!expanded) void load();
+        }}
+      >
+        {prefix[prefix.length - 1]}
+        <span className={styles.toggle} aria-hidden="true">{expanded ? "−" : "+"}</span>
+      </button>
+      <div id={childrenId} hidden={!expanded}>
+        {choices !== undefined && (choices.length ? (
+          <ChordBranches {...{ choices, prefix, length, knownChoices, loadChoices }} />
+        ) : <p className={styles.feedback}>No further chord suggestions.</p>)}
+        {isLoading && <p className={styles.feedback} role="status">Finding chords…</p>}
+        {error && <p className={styles.feedback} role="alert">
+          {error} <button type="button" onClick={() => { void load(); }}>Retry</button>
+        </p>}
+      </div>
+    </>
   );
 }

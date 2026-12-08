@@ -50,7 +50,8 @@ index built with `make ingest`. Both analysis modes use the bundled ChordSeqAI m
 1. Choose **Audio** to upload a recording or **Manual** to search and select a chord sequence.
 2. Set the number of new chords with **Continuation length** (1–8). You can also choose a style or decade.
 3. The **Analysis** panel shows the estimated key and up to three suggested continuations.
-   Open **Explore improvisation** to expand other branches. In Audio mode you can also
+   **Explore improvisation** reveals an expandable chord tree below Analysis and Chat.
+   In Audio mode you can also
    play the recording, correct detected chords and insert missed chords.
 4. Use **Chat** to discuss the current progression and suggestions.
 

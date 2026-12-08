@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { loadPredictionOptions } from "../api/client";
 import type { PredictionFilters, PredictionOptions } from "../types";
@@ -19,6 +19,9 @@ export function PredictionControls({
   const [options, setOptions] = useState<PredictionOptions | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const lengthId = useId();
+  const maxLength = options?.maxContinuationLength ?? 8;
+  const lengthText = `${length} new ${length === 1 ? "chord" : "chords"}`;
 
   useEffect(() => {
     const request = new AbortController();
@@ -72,19 +75,27 @@ export function PredictionControls({
         </p>
       )}
       <div className={styles.lengthRow}>
-        <label className={styles.lengthControl}>
-          <span>Continuation length</span>
-          <strong aria-hidden="true">{length} new {length === 1 ? "chord" : "chords"}</strong>
-          <input
-            type="range"
-            min={1}
-            max={options?.maxContinuationLength ?? 8}
-            value={length}
-            aria-label="Continuation length"
-            aria-valuetext={`${length} new ${length === 1 ? "chord" : "chords"}`}
-            onChange={(event) => onLengthChange(event.target.valueAsNumber)}
-          />
-        </label>
+        <div className={styles.lengthControl}>
+          <label htmlFor={lengthId}>Continuation length</label>
+          <strong aria-hidden="true">{lengthText}</strong>
+          <div className={styles.lengthScale}>
+            <input
+              id={lengthId}
+              type="range"
+              min={1}
+              max={maxLength}
+              step={1}
+              value={length}
+              aria-valuetext={lengthText}
+              onChange={(event) => onLengthChange(event.target.valueAsNumber)}
+            />
+            <div className={styles.ticks} aria-hidden="true">
+              {Array.from({ length: maxLength }, (_, index) => index + 1).map((value) => (
+                <span key={value} data-selected={value === length}>{value}</span>
+              ))}
+            </div>
+          </div>
+        </div>
         {onApply && <button type="button" onClick={onApply}>Update suggestions</button>}
       </div>
     </fieldset>

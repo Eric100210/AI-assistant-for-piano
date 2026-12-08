@@ -18,7 +18,8 @@ Run `make api` and `make web` in separate terminals, then open
 ## Try a progression
 
 1. Choose **Audio recognition** or **Manual**. Set **Continuation length** to
-   the number of new chords you want, from **1** (the default) to **8**. You can
+   the number of new chords you want, using the numbered stops from **1**
+   (the default) to **8**. You can
    also choose a **Style**, a **Decade** or both.
 2. In **Audio recognition**, upload a piano recording (MP3, WAV, M4A, FLAC or
    OGG, up to 25 MB). Basic Pitch transcribes the notes. MusAIc detects the
@@ -26,9 +27,11 @@ Run `make api` and `make web` in separate terminals, then open
    chords, then correct a chord or use **+** to insert a missed one.
    In **Manual**, search the chord library, select chords in playing order and
    click **Suggest next chords**. Try `C → Am → F` with the slider at **2**.
-3. In **Analysis**, MusAIc displays up to three ranked continuations, each
-   with the selected number of new chords. Open **Explore improvisation** and
-   expand a chord to try other paths. Use **Update suggestions** to change
+3. In **Analysis**, MusAIc displays up to three ranked continuations. The slider
+   sets the maximum length, and repeated loops are shown once.
+   **Explore improvisation** reveals an expandable chord tree below **Analysis**
+   and **Chat** and scrolls to it.
+   Select a chord to expand its branch. Use **Update suggestions** to change
    the filters or the length for the same progression.
 
 MusAIc adds Roman-numeral degrees when it can estimate the key. The manual
@@ -45,9 +48,10 @@ The model scores all possible next chord tokens in one call. MusAIc keeps up to
 five choices per prefix, ranks the resulting sequences by the product of their
 conditional probabilities and carries forward the five highest-scoring
 sequences at each step (*beam search*). At length **2**, six model calls score
-up to 25 two-chord continuations. The three highest-ranked complete sequences
-appear in **Analysis**. The explorer reuses those calls and scores any other
-selected branch when you expand it, up to the length you requested.
+up to 25 two-chord continuations. After ranking, MusAIc stops each suggestion at
+the end of the first turn of any consecutively repeated loop. For example,
+`F7 → F6 → F7 → F6` appears as `F7 → F6`. The explorer reuses the model calls
+and scores any other selected branch when you expand it, up to the requested length.
 
 The CLI and API requests that omit filters can use server defaults.
 

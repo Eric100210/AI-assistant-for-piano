@@ -71,7 +71,8 @@ def test_manual_continuations_and_lazy_exploration_use_the_same_context() -> Non
     analysis = response.json()
     assert analysis["continuationLength"] == 8
     suggestion = analysis["suggestion"]
-    assert [len(sequence) for sequence in suggestion["continuations"]] == [8, 8, 8]
+    assert [len(sequence) for sequence in suggestion["continuations"]] == [3, 4, 8]
+    assert "Repeated loops are shown once." in suggestion["rationale"]
     branches = {tuple(branch["prefix"]): branch["choices"] for branch in suggestion["branches"]}
     assert len(branches) == 36
     # Pick a valid path that the beam discarded before scoring its next chord.

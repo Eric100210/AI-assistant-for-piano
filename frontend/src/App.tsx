@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { analyzeAudio, analyzeManual, refreshSuggestions, saveChordEdit, sendMessage } from "./api/client";
 import { AnalysisPanel } from "./components/AnalysisPanel";
 import { AnalyzingPanel } from "./components/AnalyzingPanel";
 import { AppHeader } from "./components/AppHeader";
 import { ChatPanel } from "./components/ChatPanel";
+import { ContinuationExplorer } from "./components/ContinuationExplorer";
 import { ManualPanel } from "./components/ManualPanel";
 import { PredictionControls } from "./components/PredictionControls";
 import { UploadPanel } from "./components/UploadPanel";
@@ -29,6 +30,14 @@ function welcomeMessage(analysis: Analysis, file?: File): ChatMessage {
   };
 }
 
+function scrollToExplorer(explorer: HTMLDivElement): void {
+  explorer.focus({ preventScroll: true });
+  explorer.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    block: "start",
+  });
+}
+
 export default function App(): JSX.Element {
   const [mode, setMode] = useState<InputMode | null>(null);
   const [manualChords, setManualChords] = useState<string[]>([]);
@@ -36,6 +45,8 @@ export default function App(): JSX.Element {
   const [continuationLength, setContinuationLength] = useState(1);
   const [result, setResult] = useState<{ analysis: Analysis; file?: File } | null>(null);
   const analysis = result?.analysis;
+  const [isExplorerOpen, setIsExplorerOpen] = useState(false);
+  const canExplore = analysis?.suggestion.branches.some(({ prefix, choices }) => !prefix.length && choices.length);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -45,6 +56,16 @@ export default function App(): JSX.Element {
   const pendingAnalysis = useRef<AbortController | null>(null);
   const pendingChat = useRef<AbortController | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const explorerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isExplorerOpen && explorerRef.current) scrollToExplorer(explorerRef.current);
+  }, [isExplorerOpen]);
+
+  function openExplorer(): void {
+    if (explorerRef.current) scrollToExplorer(explorerRef.current);
+    else setIsExplorerOpen(true);
+  }
 
   async function runAnalysis(
     request: (signal: AbortSignal) => Promise<Analysis>, file?: File, refresh = false,
@@ -57,6 +78,7 @@ export default function App(): JSX.Element {
       clearChat();
       setSelectedFileName(file?.name ?? null);
       setResult(null);
+      setIsExplorerOpen(false);
     }
     setIsAnalyzing(true);
 
@@ -155,6 +177,7 @@ export default function App(): JSX.Element {
     pendingAnalysis.current = null;
     clearChat();
     setResult(null);
+    setIsExplorerOpen(false);
     setSelectedFileName(null);
     setError(null);
     setIsAnalyzing(false);
@@ -243,11 +266,20 @@ export default function App(): JSX.Element {
               analysis={result.analysis}
               file={result.file}
               onChordEdit={handleChordEdit}
+              onExplore={canExplore ? openExplorer : undefined}
               isUpdating={isAnalyzing || isEditingChord}
             />
             <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
           </div>
         ) : null}
+        {analysis && canExplore && isExplorerOpen && (
+          <div className={styles.explorer} ref={explorerRef} tabIndex={-1} role="region" aria-label="Improvisation explorer">
+            <ContinuationExplorer
+              key={JSON.stringify([analysis.progression.map(({ chord }) => chord), analysis.filters, analysis.continuationLength])}
+              analysis={analysis}
+            />
+          </div>
+        )}
       </main>
 
       <footer className={styles.footer}>

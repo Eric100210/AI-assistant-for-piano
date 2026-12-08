@@ -42,8 +42,9 @@ MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
 ```
 
 Decades run from 1950 through 2020. Analysis returns up to three ranked
-continuations of `continuationLength` new chords (1–8), plus the branches
-scored during the search. `POST /api/analyze/explore` scores the next choices
+continuations of up to `continuationLength` new chords (1–8), plus the branches
+scored during the search. Ranked suggestions end after the first turn of a
+consecutively repeated loop. `POST /api/analyze/explore` scores the next choices
 after a selected prefix with the same model filters. [ChordSeqAI model documentation](https://chordseqai.com/wiki/technical/models)
 
 ## Useful commands

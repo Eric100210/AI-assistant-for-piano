@@ -200,7 +200,7 @@ def predict_continuations(
     filters: PredictionFilters | None = None,
     prefix: Sequence[str] = (),
 ) -> ContinuationSearch:
-    """Rank equally long continuations and retain the choices considered at each step."""
+    """Rank full continuations, then shorten repeated loops in the suggestions."""
     if not 1 <= length <= MAX_CONTINUATION_LENGTH:
         raise ValueError(
             f"Choose a continuation length from 1 to {MAX_CONTINUATION_LENGTH}."
@@ -236,9 +236,9 @@ def predict_continuations(
             extensions.sort(key=lambda extension: extension[0], reverse=True)
             beam = extensions[:BEAM_WIDTH]
 
-        return ContinuationSearch(
-            [chords for _, _, chords in beam[:SUGGESTION_COUNT]], branches
-        )
+        # Rank with the full sequences, then keep distinct suggestions after trimming.
+        sequences = dict.fromkeys(_trim_repeated_loop(chords) for _, _, chords in beam)
+        return ContinuationSearch(list(sequences)[:SUGGESTION_COUNT], branches)
     except (
         OSError,
         SyntaxError,
@@ -254,6 +254,15 @@ def predict_continuations(
         raise ChordModelError(
             "ChordSeqAI could not load or run the chord model."
         ) from error
+
+
+def _trim_repeated_loop(chords: tuple[str, ...]) -> tuple[str, ...]:
+    """Keep the prefix and first turn of the earliest consecutively repeated block."""
+    for boundary in range(2, len(chords) - 1):
+        for period in range(2, min(boundary, len(chords) - boundary) + 1):
+            if chords[boundary - period:boundary] == chords[boundary:boundary + period]:
+                return chords[:boundary]
+    return chords
 
 
 def _encode_context(

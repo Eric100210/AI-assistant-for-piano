@@ -59,7 +59,8 @@
 }
 
 .lengthControl {
-  flex: 1 1 215px;
+  flex: 0 1 260px;
+  min-width: 0;
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -73,12 +74,88 @@
   font-weight: 500;
 }
 
-.lengthControl input {
+.lengthScale {
+  --thumb-size: 16px;
+  --track-offset: 12px;
+
   grid-column: 1 / -1;
+}
+
+.lengthScale input {
+  position: relative;
+  z-index: 1;
+  display: block;
+  appearance: none;
   width: 100%;
-  min-height: 24px;
+  height: calc(2 * var(--track-offset));
   margin: 0;
-  accent-color: var(--umber);
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.lengthScale input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--umber);
+  box-shadow: 0 0 0 1px var(--umber);
+}
+
+.lengthScale input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--umber);
+  box-shadow: 0 0 0 1px var(--umber);
+}
+
+.ticks {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-inline: calc(var(--thumb-size) / 2);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ticks::before,
+.ticks span::before {
+  position: absolute;
+  top: calc(-1 * var(--track-offset));
+  content: "";
+}
+
+.ticks::before {
+  inset-inline: 0;
+  height: 2px;
+  background: var(--border-strong);
+  transform: translateY(-50%);
+}
+
+.ticks span {
+  position: relative;
+  display: grid;
+  justify-content: center;
+  width: 0;
+}
+
+.ticks span::before {
+  inset-inline-start: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--umber);
+  transform: translate(-50%, -50%);
+}
+
+.ticks span[data-selected="true"] {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .error {

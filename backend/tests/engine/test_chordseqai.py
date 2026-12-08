@@ -45,6 +45,43 @@ def test_two_step_search_ranks_joint_probabilities_and_keeps_all_explored_choice
     assert len(result.sequences) == 3
 
 
+@pytest.mark.parametrize(("chords", "expected"), [
+    (("F7", "F6", "F7", "F6", "F7"), ("F7", "F6")),
+    (("Gm", "F7", "F6", "F7", "F6", "C"), ("Gm", "F7", "F6")),
+    (("C", "Am", "F", "C", "Am", "F", "C"), ("C", "Am", "F")),
+    (("F7", "F6", "F7"), ("F7", "F6", "F7")),
+    (("F7", "F6", "C", "F7", "F6"), ("F7", "F6", "C", "F7", "F6")),
+])
+def test_trim_repeated_loop(chords: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    assert chordseqai._trim_repeated_loop(chords) == expected
+
+
+def test_search_keeps_unique_suggestions_after_trimming_loops(monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = [
+        ("F7", "F6", "F7", "F6", "F7"),
+        ("F7", "F6", "F7", "F6", "C"),
+        ("C", "Dm", "F", "G", "Am"),
+        ("G", "Am", "F", "Dm", "C"),
+    ]
+    _, tokens = chordseqai._vocabulary()
+    labels_by_token = {tokens[label]: label for path in paths for label in path}
+
+    def rank_next(context, *_):
+        prefix = tuple(labels_by_token[token] for token in context[1:])
+        labels = dict.fromkeys(path[len(prefix)] for path in paths if path[:len(prefix)] == prefix)
+        return [
+            (tokens[label], label, -10 * rank if not prefix else -rank)
+            for rank, label in enumerate(labels)
+        ]
+
+    monkeypatch.setattr(chordseqai, "_session", lambda _: None)
+    monkeypatch.setattr(chordseqai, "_rank_next", rank_next)
+    result = chordseqai.predict_continuations(["Bb"], length=5, filters=chordseqai.PredictionFilters())
+
+    assert result.sequences == [("F7", "F6"), paths[2], paths[3]]
+    assert result.branches[("F7", "F6", "F7", "F6")] == ("F7", "C")
+
+
 def test_conditional_export_uses_the_configured_style(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(chordseqai, "CHORDSEQAI_GENRE", "jazz")
     monkeypatch.setattr(chordseqai, "CHORDSEQAI_DECADE", "1990")
