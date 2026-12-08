@@ -11,6 +11,7 @@ import { PredictionControls } from "./components/PredictionControls";
 import { UploadPanel } from "./components/UploadPanel";
 import { pages, useNavigation } from "./navigation";
 import { Practice } from "./practice/Practice";
+import { ProfilePage } from "./practice/ProfilePage";
 import { usePracticeData } from "./practice/usePracticeData";
 import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
 import styles from "./App.module.css";
@@ -307,6 +308,13 @@ export default function App(): JSX.Element {
         </div>
         <div data-page="practice" hidden={page !== "practice"}>
           <Practice active={page === "practice"} onComplete={practice.saveSession} />
+        </div>
+        <div data-page="profile" hidden={page !== "profile"}>
+          <ProfilePage
+            profile={practice.data.profile}
+            sessions={practice.data.sessions}
+            onSaveProfile={practice.saveProfile}
+          />
         </div>
       </main>
 

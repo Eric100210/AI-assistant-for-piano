@@ -198,6 +198,7 @@ export function Practice({ active, onComplete }: PracticeProps): JSX.Element {
             )}
             <div className={styles.actions}>
               <button type="button" className={styles.primary} onClick={() => start(attempt.target)}>Try again</button>
+              <a href="#profile">View test history</a>
             </div>
           </section>
         ) : question && (

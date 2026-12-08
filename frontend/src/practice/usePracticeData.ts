@@ -1,18 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
-import { type Session } from "./progress";
+import { type Profile, type Session } from "./progress";
 import { questionCount, topics, type TestTarget } from "./theory";
 
 const prefix = "musaic.practice.v1.";
+const profileKey = prefix + "profile";
 const sessionPrefix = prefix + "session.";
+const emptyProfile: Profile = { nickname: "", level: "" };
+const levels: Profile["level"][] = ["", "beginner", "intermediate", "advanced"];
 const testTargets: TestTarget[] = [...topics, "mixed", "theory", "ear-basics"];
 
 interface PracticeData {
+  profile: Profile;
   sessions: Session[];
 }
 
 function updateEntry(data: PracticeData, key: string, value: string | null): PracticeData {
   try {
+    if (key === profileKey) {
+      const profile = value === null ? emptyProfile : JSON.parse(value) as Profile | null;
+      return profile && typeof profile.nickname === "string" && levels.includes(profile.level)
+        ? { ...data, profile }
+        : data;
+    }
     if (key.startsWith(sessionPrefix)) {
       const id = key.slice(sessionPrefix.length);
       const sessions = data.sessions.filter((session) => session.id !== id);
@@ -32,7 +42,7 @@ function updateEntry(data: PracticeData, key: string, value: string | null): Pra
 }
 
 function readData(pending?: ReadonlyMap<string, string | null>) {
-  let data: PracticeData = { sessions: [] };
+  let data: PracticeData = { profile: emptyProfile, sessions: [] };
   let storageError = false;
   try {
     const storage = window.localStorage;
@@ -93,6 +103,7 @@ export function usePracticeData() {
   return {
     ...snapshot,
     retry: flush,
+    saveProfile: (profile: Profile) => write(profileKey, profile),
     saveSession: (session: Session) => write(sessionPrefix + session.id, session),
   };
 }

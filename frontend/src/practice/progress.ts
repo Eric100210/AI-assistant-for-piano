@@ -1,4 +1,4 @@
-import { topicInfo, type TestTarget, type Topic } from "./theory";
+import { topicInfo, topics, type TestTarget, type Topic } from "./theory";
 
 export type Outcome = "correct" | "incorrect" | "skipped";
 
@@ -14,8 +14,32 @@ export interface Session {
   answers: Answer[];
 }
 
+export interface Profile {
+  nickname: string;
+  level: "" | "beginner" | "intermediate" | "advanced";
+}
+
+interface TopicScore {
+  topic: Topic;
+  correct: number;
+  total: number;
+  lifetimeTotal: number;
+}
+
 export function correctCount(answers: readonly Pick<Answer, "outcome">[]): number {
   return answers.filter(({ outcome }) => outcome === "correct").length;
+}
+
+export function topicScores(sessions: Session[]): TopicScore[] {
+  const answers = [...sessions]
+    .sort((a, b) => a.completedAt - b.completedAt || a.id.localeCompare(b.id))
+    .flatMap((session) => session.answers);
+
+  return topics.map((topic) => {
+    const forTopic = answers.filter((answer) => answer.topic === topic);
+    const recent = forTopic.slice(-20);
+    return { topic, correct: correctCount(recent), total: recent.length, lifetimeTotal: forTopic.length };
+  });
 }
 
 export function targetLabel(target: TestTarget): string {
