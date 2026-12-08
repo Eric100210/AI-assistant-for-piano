@@ -14,7 +14,7 @@ import { Practice } from "./practice/Practice";
 import { ProfilePage } from "./practice/ProfilePage";
 import { sameChords, type Favorite } from "./practice/progress";
 import { usePracticeData } from "./practice/usePracticeData";
-import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
+import type { Analysis, ChatMessage, ChordEdit, PredictionBranch, PredictionFilters } from "./types";
 import styles from "./App.module.css";
 import practiceStyles from "./practice/Workspace.module.css";
 
@@ -51,8 +51,13 @@ export default function App(): JSX.Element {
   const [manualChords, setManualChords] = useState<string[]>([]);
   const [filters, setFilters] = useState<PredictionFilters>({ genre: null, decade: null });
   const [continuationLength, setContinuationLength] = useState(1);
-  const [result, setResult] = useState<{ analysis: Analysis; file?: File } | null>(null);
+  const [result, setResult] = useState<{
+    analysis: Analysis;
+    file?: File;
+    exploredBranches?: PredictionBranch[];
+  } | null>(null);
   const analysis = result?.analysis;
+  const exploredBranches = result?.exploredBranches ?? [];
   const [isExplorerOpen, setIsExplorerOpen] = useState(false);
   const canExplore = analysis?.suggestion.branches.some(({ prefix, choices }) => !prefix.length && choices.length);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -135,7 +140,7 @@ export default function App(): JSX.Element {
     setIsEditingChord(true);
     try {
       const updated = await saveChordEdit(result.analysis, edit);
-      setResult((current) => current === result ? { ...current, analysis: updated } : current);
+      setResult((current) => current?.analysis === result.analysis ? { analysis: updated, file: result.file } : current);
       return updated;
     } finally {
       setIsEditingChord(false);
@@ -167,7 +172,13 @@ export default function App(): JSX.Element {
     setIsThinking(true);
 
     try {
-      const reply = await sendMessage(query, messages.slice(1), analysis, request.signal);
+      const reply = await sendMessage(query, messages.slice(1), {
+        ...analysis,
+        suggestion: {
+          ...analysis.suggestion,
+          branches: [...analysis.suggestion.branches, ...exploredBranches],
+        },
+      }, request.signal);
       if (request.signal.aborted) return;
       setMessages((previous) => [
         ...previous,
@@ -337,6 +348,10 @@ export default function App(): JSX.Element {
               <ContinuationExplorer
                 key={JSON.stringify([analysis.progression.map(({ chord }) => chord), analysis.filters, analysis.continuationLength])}
                 analysis={analysis}
+                exploredBranches={exploredBranches}
+                onBranchLoaded={(branch) => setResult((current) => current?.analysis === analysis
+                  ? { ...current, exploredBranches: [...(current.exploredBranches ?? []), branch] }
+                  : current)}
               />
             </div>
           )}

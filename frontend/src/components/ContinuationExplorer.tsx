@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { exploreBranch } from "../api/client";
-import type { Analysis } from "../types";
+import type { Analysis, PredictionBranch } from "../types";
 import { Sparkles } from "./Icons";
 import { Panel } from "./Panel";
 import styles from "./ContinuationExplorer.module.css";
 
-type LoadChoices = (prefix: string[], signal: AbortSignal) => Promise<string[]>;
+type LoadChoices = (prefix: string[], signal: AbortSignal) => Promise<void>;
 
 interface ChordBranchesProps {
   choices: string[];
@@ -16,7 +16,13 @@ interface ChordBranchesProps {
   loadChoices: LoadChoices;
 }
 
-export function ContinuationExplorer({ analysis }: { analysis: Analysis }): JSX.Element {
+interface ContinuationExplorerProps {
+  analysis: Analysis;
+  exploredBranches: PredictionBranch[];
+  onBranchLoaded: (branch: PredictionBranch) => void;
+}
+
+export function ContinuationExplorer({ analysis, exploredBranches, onBranchLoaded }: ContinuationExplorerProps): JSX.Element {
   const viewport = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const area = viewport.current;
@@ -24,11 +30,11 @@ export function ContinuationExplorer({ analysis }: { analysis: Analysis }): JSX.
   }, []);
 
   const { progression, filters, continuationLength: length, suggestion: { branches } } = analysis;
-  const knownChoices = new Map(branches.map(({ prefix, choices }) => [JSON.stringify(prefix), choices]));
+  const knownChoices = new Map([...branches, ...exploredBranches].map(({ prefix, choices }) => [JSON.stringify(prefix), choices]));
 
-  async function loadChoices(prefix: string[], signal: AbortSignal): Promise<string[]> {
+  async function loadChoices(prefix: string[], signal: AbortSignal): Promise<void> {
     const branch = await exploreBranch({ progression: progression.map(({ chord }) => chord), filters, prefix }, signal);
-    return branch.choices;
+    if (!signal.aborted) onBranchLoaded(branch);
   }
 
   return (
@@ -80,13 +86,12 @@ function ChordBranches({ choices, prefix, ...props }: ChordBranchesProps): JSX.E
 
 function ChordBranch({ prefix, length, knownChoices, loadChoices }: Omit<ChordBranchesProps, "choices">): JSX.Element {
   const [expanded, setExpanded] = useState(false);
-  const [loadedChoices, setLoadedChoices] = useState<string[]>();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string>();
   const pending = useRef<AbortController | null>(null);
   const node = useRef<HTMLButtonElement>(null);
   const childrenId = useId();
-  const choices = knownChoices.get(JSON.stringify(prefix)) ?? loadedChoices;
+  const choices = knownChoices.get(JSON.stringify(prefix));
 
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -101,8 +106,7 @@ function ChordBranch({ prefix, length, knownChoices, loadChoices }: Omit<ChordBr
     setError(undefined);
     setIsLoading(true);
     try {
-      const next = await loadChoices(prefix, request.signal);
-      if (!request.signal.aborted) setLoadedChoices(next);
+      await loadChoices(prefix, request.signal);
     } catch (cause) {
       if (!request.signal.aborted) {
         setError(cause instanceof Error ? cause.message : "Could not explore this branch.");

@@ -404,7 +404,8 @@ def test_insert_chord_rejects_invalid_timing_or_position(
     assert response.status_code == 422
 
 
-def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("include_tree", [False, True])
+def test_chat_sends_history_and_analysis_to_ollama(monkeypatch: pytest.MonkeyPatch, include_tree: bool) -> None:
     import json
 
     from ollama import ChatResponse, Message
@@ -422,6 +423,18 @@ def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.Mo
             return ChatResponse(message=Message(role="assistant", content="E is the major dominant in A minor."))
 
     monkeypatch.setattr(chat, "get_client", OllamaClient)
+    continuations = [
+        [{"chord": "E", "degree": "V"}, {"chord": "Am", "degree": "i"}],
+        [{"chord": "Dm", "degree": "iv"}, {"chord": "E", "degree": "V"}],
+        [{"chord": "Em", "degree": "v"}, {"chord": "Am", "degree": "i"}],
+    ] if include_tree else []
+    branches = [
+        {"prefix": [], "choices": ["E", "Dm", "Em", "F"]},
+        {"prefix": ["E"], "choices": ["Am"]},
+        {"prefix": ["Dm"], "choices": ["E"]},
+        {"prefix": ["Em"], "choices": ["Am"]},
+        {"prefix": ["F"], "choices": ["G", "Dm"]},
+    ] if include_tree else []
     response = client.post(
         "/api/chat",
         json={
@@ -438,6 +451,7 @@ def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.Mo
                 "suggestion": {
                     "candidates": [{"chord": "E", "degree": "V", "referenceId": "prog_min__024"}],
                     "rationale": "Suggested next chord.",
+                    **({"continuations": continuations, "branches": branches} if include_tree else {}),
                 },
             },
         },
@@ -450,6 +464,7 @@ def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.Mo
     assert system.role == "system"
     assert "a practical piano improvisation teacher" in system.content
     assert "a short playable example and a variation" in system.content
+    assert "main suggestions in ranked order" in system.content
     assert "in Am natural minor, v is Em" in system.content
     assert "In Am harmonic minor, V is E" in system.content
     assert (prior_question.role, prior_question.content) == ("user", "What could I play?")
@@ -463,4 +478,5 @@ def test_chat_sends_history_and_legacy_analysis_to_ollama(monkeypatch: pytest.Mo
     assert analysis["progression"][0]["chord"] == "Am"
     assert analysis["suggestion"]["candidates"] == [{"chord": "E", "degree": "V"}]
     assert "fileName" not in analysis
-    assert "branches" not in analysis["suggestion"]
+    assert analysis["suggestion"]["continuations"] == continuations
+    assert analysis["suggestion"]["branches"] == branches

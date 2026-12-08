@@ -19,15 +19,20 @@ def start_assistant(result: RecordingAnalysis) -> None:
     summary = f"I played {progression}. The estimated key is {key}."
     if result.key_status == "tentative":
         summary += " The key estimate is tentative."
-    if result.suggestions:
-        candidates = ", ".join(
-            f"{event.chord} ({event.degree})" if event.degree else event.chord
-            for event in result.suggestions
-        )
-        summary += f" ChordSeqAI suggests {candidates}."
+    if result.continuations:
+        summary += "\nMain suggestions from ChordSeqAI, in ranked order:"
+        for rank, sequence in enumerate(result.continuations, start=1):
+            chords = " → ".join(f"{event.chord} ({event.degree})" if event.degree else event.chord for event in sequence)
+            summary += f"\n{rank}. {chords}"
         query = "Explain the effect of each suggested continuation and offer a playable variation."
     else:
         query = "Suggest a continuation I can play and briefly explain its effect."
+
+    if result.branches:
+        summary += "\nAnalysis tree (prefix → available next chords):"
+        for prefix, choices in result.branches.items():
+            path = " → ".join(prefix) or "Starting progression"
+            summary += f"\n{path}: {', '.join(choices)}"
 
     context = RecordingContext(
         summary=summary,
