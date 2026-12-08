@@ -9,6 +9,7 @@ import { ContinuationExplorer } from "./components/ContinuationExplorer";
 import { ManualPanel } from "./components/ManualPanel";
 import { PredictionControls } from "./components/PredictionControls";
 import { UploadPanel } from "./components/UploadPanel";
+import { pages, useNavigation } from "./navigation";
 import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
 import styles from "./App.module.css";
 
@@ -39,6 +40,7 @@ function scrollToExplorer(explorer: HTMLDivElement): void {
 }
 
 export default function App(): JSX.Element {
+  const { page, navigate } = useNavigation();
   const [mode, setMode] = useState<InputMode | null>(null);
   const [manualChords, setManualChords] = useState<string[]>([]);
   const [filters, setFilters] = useState<PredictionFilters>({ genre: null, decade: null });
@@ -57,6 +59,16 @@ export default function App(): JSX.Element {
   const pendingChat = useRef<AbortController | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const explorerRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPage = useRef(page);
+
+  useEffect(() => {
+    document.title = `MusAIc · ${pages[page].label}`;
+    if (previousPage.current === page) return;
+    previousPage.current = page;
+    window.scrollTo(0, 0);
+    mainRef.current?.querySelector<HTMLElement>(`[data-page="${page}"] h1`)?.focus({ preventScroll: true });
+  }, [page]);
 
   useEffect(() => {
     if (isExplorerOpen && explorerRef.current) scrollToExplorer(explorerRef.current);
@@ -191,95 +203,98 @@ export default function App(): JSX.Element {
 
   return (
     <div className={styles.app}>
-      <AppHeader />
+      <AppHeader page={page} onNavigate={navigate} />
 
-      <main className={styles.main}>
-        <section className={styles.hero}>
-          <h1 className={styles.title}>
-            MusAIc: your piano improvisation assistant
-          </h1>
-          <p className={styles.subtitle}>
-            Upload a short piano clip or enter your chords to find out what you could play next.
-          </p>
+      <main className={styles.main} ref={mainRef}>
+        <div className={styles.page} data-page="chords" hidden={page !== "chords"}>
+          <section className={styles.hero}>
+            <h1 className={styles.title} tabIndex={-1}>
+              MusAIc: your piano improvisation assistant
+            </h1>
+            <p className={styles.subtitle}>
+              Upload a short piano clip or enter your chords to find out what you could play next.
+            </p>
 
-          <ul className={styles.features}>
-            <li className={styles.feature}>Key</li>
-            <li className={styles.feature}>Chords</li>
-            <li className={styles.feature}>Next chords</li>
-            <li className={styles.feature}>Direct chat</li>
-          </ul>
-        </section>
+            <ul className={styles.features}>
+              <li className={styles.feature}>Key</li>
+              <li className={styles.feature}>Chords</li>
+              <li className={styles.feature}>Next chords</li>
+              <li className={styles.feature}>Direct chat</li>
+            </ul>
+          </section>
 
-        <section className={styles.modePicker} aria-labelledby="input-mode-title">
-          <h2 id="input-mode-title">Choose a mode</h2>
-          <div className={styles.modeChoices}>
-            <button type="button" aria-pressed={mode === "audio"} onClick={() => chooseMode("audio")}>
-              Audio recognition
-            </button>
-            <button type="button" aria-pressed={mode === "manual"} onClick={() => chooseMode("manual")}>
-              Manual
-            </button>
-          </div>
-        </section>
+          <section className={styles.modePicker} aria-labelledby="input-mode-title">
+            <h2 id="input-mode-title">Choose a mode</h2>
+            <div className={styles.modeChoices}>
+              <button type="button" aria-pressed={mode === "audio"} onClick={() => chooseMode("audio")}>
+                Audio recognition
+              </button>
+              <button type="button" aria-pressed={mode === "manual"} onClick={() => chooseMode("manual")}>
+                Manual
+              </button>
+            </div>
+          </section>
 
-        {mode && (
-          <PredictionControls
-            filters={filters}
-            length={continuationLength}
-            disabled={isAnalyzing || isEditingChord}
-            onChange={setFilters}
-            onLengthChange={setContinuationLength}
-            onApply={result && predictionSettingsChanged ? applyPredictionSettings : undefined}
-          />
-        )}
-        {mode === "audio" && (
-          <UploadPanel
-            onFileSelected={(file) => {
-              void runAnalysis((signal) => analyzeAudio(file, filters, continuationLength, signal), file);
-            }}
-            selectedFileName={selectedFileName}
-            isAnalyzing={isAnalyzing}
-            onReset={handleReset}
-          />
-        )}
-        {mode === "manual" && (
-          <ManualPanel
-            chords={manualChords}
-            onChange={(chords) => {
-              setManualChords(chords);
-              if (result || error) handleReset();
-            }}
-            onAnalyze={() => {
-              void runAnalysis((signal) => analyzeManual({ chords: manualChords, filters, continuationLength }, signal));
-            }}
-            isAnalyzing={isAnalyzing}
-          />
-        )}
-
-        {error ? <p className={styles.error} role="alert">{error}</p> : null}
-
-        {isAnalyzing ? <AnalyzingPanel transcribing={mode === "audio" && !result} /> : null}
-
-        {result ? (
-          <div ref={workspaceRef} className={styles.workspace}>
-            <AnalysisPanel
-              analysis={result.analysis}
-              file={result.file}
-              onChordEdit={handleChordEdit}
-              onExplore={canExplore ? openExplorer : undefined}
-              isUpdating={isAnalyzing || isEditingChord}
+          {mode && (
+            <PredictionControls
+              filters={filters}
+              length={continuationLength}
+              disabled={isAnalyzing || isEditingChord}
+              onChange={setFilters}
+              onLengthChange={setContinuationLength}
+              onApply={result && predictionSettingsChanged ? applyPredictionSettings : undefined}
             />
-            <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
-          </div>
-        ) : null}
-        {analysis && canExplore && isExplorerOpen && (
-          <div className={styles.explorer} ref={explorerRef} tabIndex={-1} role="region" aria-label="Improvisation explorer">
-            <ContinuationExplorer
-              key={JSON.stringify([analysis.progression.map(({ chord }) => chord), analysis.filters, analysis.continuationLength])}
-              analysis={analysis}
+          )}
+          {mode === "audio" && (
+            <UploadPanel
+              onFileSelected={(file) => {
+                void runAnalysis((signal) => analyzeAudio(file, filters, continuationLength, signal), file);
+              }}
+              selectedFileName={selectedFileName}
+              isAnalyzing={isAnalyzing}
+              onReset={handleReset}
             />
-          </div>
-        )}
+          )}
+          {mode === "manual" && (
+            <ManualPanel
+              chords={manualChords}
+              onChange={(chords) => {
+                setManualChords(chords);
+                if (result || error) handleReset();
+              }}
+              onAnalyze={() => {
+                void runAnalysis((signal) => analyzeManual({ chords: manualChords, filters, continuationLength }, signal));
+              }}
+              isAnalyzing={isAnalyzing}
+            />
+          )}
+
+          {error ? <p className={styles.error} role="alert">{error}</p> : null}
+
+          {isAnalyzing ? <AnalyzingPanel transcribing={mode === "audio" && !result} /> : null}
+
+          {result ? (
+            <div ref={workspaceRef} className={styles.workspace}>
+              <AnalysisPanel
+                analysis={result.analysis}
+                active={page === "chords"}
+                file={result.file}
+                onChordEdit={handleChordEdit}
+                onExplore={canExplore ? openExplorer : undefined}
+                isUpdating={isAnalyzing || isEditingChord}
+              />
+              <ChatPanel messages={messages} onSend={handleSend} isThinking={isThinking} />
+            </div>
+          ) : null}
+          {analysis && canExplore && isExplorerOpen && (
+            <div className={styles.explorer} ref={explorerRef} tabIndex={-1} role="region" aria-label="Improvisation explorer">
+              <ContinuationExplorer
+                key={JSON.stringify([analysis.progression.map(({ chord }) => chord), analysis.filters, analysis.continuationLength])}
+                analysis={analysis}
+              />
+            </div>
+          )}
+        </div>
       </main>
 
       <footer className={styles.footer}>

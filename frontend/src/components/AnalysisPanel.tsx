@@ -6,6 +6,7 @@ import { Panel } from "./Panel";
 import styles from "./AnalysisPanel.module.css";
 
 interface AnalysisPanelProps {
+  active: boolean;
   analysis: Analysis;
   file?: File;
   onChordEdit: (edit: ChordEdit) => Promise<Analysis>;
@@ -16,7 +17,7 @@ interface AnalysisPanelProps {
 type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
-export function AnalysisPanel({ analysis, file, onChordEdit, onExplore, isUpdating }: AnalysisPanelProps): JSX.Element {
+export function AnalysisPanel({ active, analysis, file, onChordEdit, onExplore, isUpdating }: AnalysisPanelProps): JSX.Element {
   const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters, continuationLength } = analysis;
   const appliedFilters = [filters?.genre, filters?.decade && `${filters.decade}s`].filter(Boolean).join(" · ");
   const timedChords = useMemo(() => progression.filter(
@@ -42,7 +43,11 @@ export function AnalysisPanel({ analysis, file, onChordEdit, onExplore, isUpdati
   const canSave = insertTimes ? proposedChord !== null : proposedChord !== editedEvent?.chord;
 
   useEffect(() => {
-    if (editing !== null) {
+    if (!active && audioRef.current && !audioRef.current.paused) audioRef.current.pause();
+  }, [active]);
+
+  useEffect(() => {
+    if (active && editing !== null) {
       chordInput.current?.focus();
       chordInput.current?.select();
     }
