@@ -10,8 +10,11 @@ import { ManualPanel } from "./components/ManualPanel";
 import { PredictionControls } from "./components/PredictionControls";
 import { UploadPanel } from "./components/UploadPanel";
 import { pages, useNavigation } from "./navigation";
+import { Practice } from "./practice/Practice";
+import { usePracticeData } from "./practice/usePracticeData";
 import type { Analysis, ChatMessage, ChordEdit, PredictionFilters } from "./types";
 import styles from "./App.module.css";
+import practiceStyles from "./practice/Workspace.module.css";
 
 let messageCounter = 0;
 type InputMode = "audio" | "manual";
@@ -41,6 +44,7 @@ function scrollToExplorer(explorer: HTMLDivElement): void {
 
 export default function App(): JSX.Element {
   const { page, navigate } = useNavigation();
+  const practice = usePracticeData();
   const [mode, setMode] = useState<InputMode | null>(null);
   const [manualChords, setManualChords] = useState<string[]>([]);
   const [filters, setFilters] = useState<PredictionFilters>({ genre: null, decade: null });
@@ -206,6 +210,12 @@ export default function App(): JSX.Element {
       <AppHeader page={page} onNavigate={navigate} />
 
       <main className={styles.main} ref={mainRef}>
+        {practice.storageError && (
+          <div className={practiceStyles.notice}>
+            <p role="alert">Browser storage is unavailable or full. Your changes are still available in this tab.</p>
+            <button type="button" onClick={practice.retry}>Retry saving</button>
+          </div>
+        )}
         <div className={styles.page} data-page="chords" hidden={page !== "chords"}>
           <section className={styles.hero}>
             <h1 className={styles.title} tabIndex={-1}>
@@ -294,6 +304,9 @@ export default function App(): JSX.Element {
               />
             </div>
           )}
+        </div>
+        <div data-page="practice" hidden={page !== "practice"}>
+          <Practice active={page === "practice"} onComplete={practice.saveSession} />
         </div>
       </main>
 

@@ -7,7 +7,7 @@ export const pages = {
 };
 
 export type Page = keyof typeof pages;
-export const pageIds: Page[] = ["chords"];
+export const pageIds: Page[] = ["practice", "chords"];
 
 function currentPage(): Page {
   const { hash } = window.location;

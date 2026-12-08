@@ -1,0 +1,244 @@
+.page {
+  display: grid;
+  gap: 20px;
+  width: min(100%, 860px);
+  margin: 0 auto;
+  padding-top: clamp(18px, 5vw, 42px);
+}
+
+.intro {
+  display: grid;
+  gap: 6px;
+}
+
+.page h1,
+.page h2,
+.page h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  line-height: 1.22;
+}
+
+.page h1 {
+  font-size: clamp(1.7rem, 4.5vw, 2.6rem);
+}
+
+.page h2 {
+  font-size: clamp(1.24rem, 3vw, 1.5rem);
+}
+
+.page h3 {
+  font-size: 1.18rem;
+}
+
+.card {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  padding: clamp(14px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  scroll-margin-top: 85px;
+}
+
+.actions,
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fields {
+  align-items: flex-end;
+}
+
+.fields label {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 3px;
+  font-weight: 500;
+}
+
+.fields input,
+.fields select,
+.page button,
+.notice button {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font: inherit;
+  color: inherit;
+}
+
+.fields input,
+.fields select {
+  max-width: 100%;
+}
+
+.page button,
+.notice button {
+  width: fit-content;
+  font-weight: 500;
+}
+
+.page button:hover:not(:disabled),
+.notice button:hover {
+  border-color: var(--text-muted);
+  background: var(--panel-3);
+}
+
+.page button:disabled {
+  cursor: default;
+  color: var(--text-muted);
+}
+
+.page button[aria-pressed="true"] {
+  border-color: var(--umber);
+  box-shadow: inset 0 -2px var(--umber);
+}
+
+.page button.primary {
+  border-color: #514638;
+  color: var(--panel);
+  background: #514638;
+}
+
+.page button.primary:hover:not(:disabled) {
+  color: var(--panel);
+  background: var(--text);
+}
+
+.page button.primary:disabled {
+  opacity: 0.62;
+}
+
+.page a {
+  color: var(--text);
+  text-underline-offset: 3px;
+}
+
+.page button.back {
+  padding-left: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.notice,
+.guide {
+  display: grid;
+  gap: 5px;
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+
+.notice {
+  margin: 0;
+}
+
+.kicker,
+.intro p,
+.progress p {
+  color: var(--text-muted);
+}
+
+.notes {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table th,
+.table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 500;
+}
+
+.table thead {
+  background: var(--panel-2);
+}
+
+.rows {
+  display: grid;
+  gap: 10px;
+}
+
+.rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress progress {
+  accent-color: var(--umber);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.options button {
+  width: 100%;
+}
+
+.options button[data-result="correct"] {
+  border-color: #617453;
+  color: #33452c;
+  background: #e4ecdd;
+}
+
+.options button[data-result="incorrect"] {
+  border-color: #9c6559;
+  color: #67342a;
+  background: #f1e0db;
+}
+
+.score {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.score span {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+}
+
+.reviewList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 24px;
+}
