@@ -28,6 +28,12 @@ export interface PredictionFilters {
 export interface PredictionOptions {
   genres: string[];
   decades: string[];
+  maxContinuationLength: number;
+}
+
+export interface PredictionBranch {
+  prefix: string[];
+  choices: string[];
 }
 
 /** Résultat complet d'une analyse audio ou manuelle. */
@@ -44,17 +50,27 @@ export interface Analysis {
   progression: DetectedChord[];
   /** Suggestions de ChordSeqAI pour la suite. */
   suggestion: {
-    /** Accords proposés pour la suite de la progression, dans l'ordre. */
+    /** Suggestions individuelles pour les clients demandant un seul accord. */
     candidates: ChordEvent[];
+    continuations: ChordEvent[][];
+    branches: PredictionBranch[];
     /** Explication courte de la provenance de la suggestion. */
     rationale: string;
   };
   filters: PredictionFilters | null;
+  continuationLength: number;
 }
 
 export interface PredictionRequest {
   analysis: Analysis;
   filters: PredictionFilters;
+  continuationLength?: number;
+}
+
+export interface ExploreBranchRequest {
+  progression: (string | null)[];
+  prefix: string[];
+  filters?: PredictionFilters | null;
 }
 
 export interface ChordCorrection {
@@ -75,6 +91,7 @@ export type ChordEdit = Omit<ChordCorrection, "analysis"> | Omit<ChordInsertion,
 export interface ManualProgression {
   chords: string[];
   filters?: PredictionFilters | null;
+  continuationLength?: number;
 }
 
 /** Rôles possibles d'un message de chat. */

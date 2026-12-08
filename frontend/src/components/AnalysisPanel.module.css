@@ -250,6 +250,22 @@
   padding-inline-start: 3px;
 }
 
+.sequence,
+.sequenceStep {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.sequence {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.sequenceArrow {
+  color: var(--text-muted);
+}
+
 .rationale {
   margin-top: 12px;
   padding-top: 12px;

@@ -13,11 +13,13 @@ from musaic.api.schemas import (
     ChordEvent,
     ChordInsertion,
     DetectedChord,
+    ExploreBranchRequest,
+    PredictionBranch,
     Suggestion,
 )
 from musaic.audio.chord_detector import ChordSegment
 from musaic.config import SEMIS
-from musaic.engine.chordseqai import PredictionFilters, manual_chords
+from musaic.engine.chordseqai import PredictionFilters, manual_chords, predict_continuations
 from musaic.engine.tonality import KeyEstimate, enharmonic_to_sharp
 from musaic.pipeline import (
     DetectedChord as AnalyzedChord,
@@ -47,23 +49,34 @@ def _parse_key(key: str) -> tuple[str, Literal["major", "minor"]]:
 
 
 def analyze_audio(
-    audio_path: Path, file_name: str, *, filters: PredictionFilters | None = None,
+    audio_path: Path, file_name: str, *, filters: PredictionFilters | None = None, length: int = 1,
 ) -> Analysis:
-    return _build_analysis(analyze_recording(audio_path, filters=filters), file_name)
+    return _build_analysis(analyze_recording(audio_path, filters=filters, length=length), file_name)
 
 
-def analyze_manual(chords: list[str], *, filters: PredictionFilters | None = None) -> Analysis:
-    result = analyze_manual_progression(manual_chords(chords), filters=filters)
+def analyze_manual(
+    chords: list[str], *, filters: PredictionFilters | None = None, length: int = 1,
+) -> Analysis:
+    result = analyze_manual_progression(manual_chords(chords), filters=filters, length=length)
     return _build_analysis(result, "Manual progression")
 
 
-def refresh_suggestions(analysis: Analysis, filters: PredictionFilters) -> Analysis:
+def refresh_suggestions(analysis: Analysis, filters: PredictionFilters, length: int | None) -> Analysis:
     progression = [
         AnalyzedChord(event.chord, event.degree, event.start, event.end)
         for event in analysis.progression
     ]
-    result = analyze_chords(progression, _key_estimate(analysis), filters=filters)
+    result = analyze_chords(
+        progression, _key_estimate(analysis), filters=filters,
+        length=analysis.continuationLength if length is None else length,
+    )
     return _build_analysis(result, analysis.fileName)
+
+
+def explore_branch(request: ExploreBranchRequest) -> PredictionBranch:
+    prefix = manual_chords(request.prefix)
+    result = predict_continuations(request.progression, filters=request.filters, prefix=prefix)
+    return PredictionBranch(prefix=prefix, choices=list(result.branches.get((), ())))
 
 
 def correct_chord(correction: ChordCorrection) -> Analysis:
@@ -137,7 +150,9 @@ def _chord_segments(analysis: Analysis) -> list[ChordSegment]:
 
 
 def _reanalyze_progression(analysis: Analysis, segments: list[ChordSegment]) -> Analysis:
-    result = analyze_progression(segments, _key_estimate(analysis), filters=analysis.filters)
+    result = analyze_progression(
+        segments, _key_estimate(analysis), filters=analysis.filters, length=analysis.continuationLength,
+    )
     return _build_analysis(result, analysis.fileName)
 
 
@@ -154,12 +169,13 @@ def _key_estimate(analysis: Analysis) -> KeyEstimate:
 
 def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
     key_root, key_mode = _parse_key(result.key) if result.key else (None, None)
-    candidates = [
-        ChordEvent(chord=event.chord, degree=event.degree)
-        for event in result.suggestions
+    continuations = [
+        [ChordEvent(chord=event.chord, degree=event.degree) for event in sequence]
+        for sequence in result.continuations
     ]
+    candidates = [sequence[0] for sequence in continuations if len(sequence) == 1]
 
-    if candidates:
+    if continuations:
         rationale = (
             "Our model ranked these continuations from the final confirmed chords."
         )
@@ -186,8 +202,15 @@ def _build_analysis(result: RecordingAnalysis, file_name: str) -> Analysis:
             )
             for event in result.progression
         ],
-        suggestion=Suggestion(candidates=candidates, rationale=rationale),
+        suggestion=Suggestion(
+            candidates=candidates, rationale=rationale, continuations=continuations,
+            branches=[
+                PredictionBranch(prefix=list(prefix), choices=list(choices))
+                for prefix, choices in result.branches.items()
+            ],
+        ),
         filters=result.filters,
+        continuationLength=result.continuation_length,
     )
 
 

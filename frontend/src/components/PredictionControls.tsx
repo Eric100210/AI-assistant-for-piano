@@ -6,13 +6,15 @@ import styles from "./PredictionControls.module.css";
 
 interface PredictionControlsProps {
   filters: PredictionFilters;
+  length: number;
   disabled: boolean;
   onChange: (filters: PredictionFilters) => void;
+  onLengthChange: (length: number) => void;
   onApply?: () => void;
 }
 
 export function PredictionControls({
-  filters, disabled, onChange, onApply,
+  filters, length, disabled, onChange, onLengthChange, onApply,
 }: PredictionControlsProps): JSX.Element {
   const [options, setOptions] = useState<PredictionOptions | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -32,7 +34,7 @@ export function PredictionControls({
 
   return (
     <fieldset className={styles.filters} disabled={disabled}>
-      <legend>Prediction filters</legend>
+      <legend>Prediction settings</legend>
       <div className={styles.controls}>
         <label>
           <span>Style</span>
@@ -60,7 +62,6 @@ export function PredictionControls({
             {options?.decades.map((decade) => <option key={decade} value={decade}>{decade}s</option>)}
           </select>
         </label>
-        {onApply && <button type="button" onClick={onApply}>Update suggestions</button>}
       </div>
       {loadError && (
         <p className={styles.error} role="status">
@@ -70,6 +71,22 @@ export function PredictionControls({
           </button>
         </p>
       )}
+      <div className={styles.lengthRow}>
+        <label className={styles.lengthControl}>
+          <span>Continuation length</span>
+          <strong aria-hidden="true">{length} new {length === 1 ? "chord" : "chords"}</strong>
+          <input
+            type="range"
+            min={1}
+            max={options?.maxContinuationLength ?? 8}
+            value={length}
+            aria-label="Continuation length"
+            aria-valuetext={`${length} new ${length === 1 ? "chord" : "chords"}`}
+            onChange={(event) => onLengthChange(event.target.valueAsNumber)}
+          />
+        </label>
+        {onApply && <button type="button" onClick={onApply}>Update suggestions</button>}
+      </div>
     </fieldset>
   );
 }

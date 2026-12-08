@@ -31,7 +31,7 @@
 }
 
 .controls select,
-.controls button,
+.lengthRow button,
 .error button {
   min-height: 40px;
   padding: 6px 10px;
@@ -42,10 +42,43 @@
   font: inherit;
 }
 
-.controls button:hover:not(:disabled),
+.lengthRow button:hover:not(:disabled),
 .error button:hover:not(:disabled) {
   border-color: var(--text-muted);
   background: var(--panel-3);
+}
+
+.lengthRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.lengthControl {
+  flex: 1 1 215px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.lengthControl strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.lengthControl input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+  accent-color: var(--umber);
 }
 
 .error {

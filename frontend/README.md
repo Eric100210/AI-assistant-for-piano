@@ -48,9 +48,11 @@ index built with `make ingest`. Both analysis modes use the bundled ChordSeqAI m
 ## User flow
 
 1. Choose **Audio** to upload a recording or **Manual** to search and select a chord sequence.
-2. The **Analysis** panel shows the estimated key and suggested continuations.
-   Audio mode also lets you play the recording, correct detected chords and insert missed chords.
-3. Use **Chat** to discuss the current progression and suggestions.
+2. Set the number of new chords with **Continuation length** (1–8). You can also choose a style or decade.
+3. The **Analysis** panel shows the estimated key and up to three suggested continuations.
+   Open **Explore improvisation** to expand other branches. In Audio mode you can also
+   play the recording, correct detected chords and insert missed chords.
+4. Use **Chat** to discuss the current progression and suggestions.
 
 ## Structure
 
@@ -70,7 +72,8 @@ frontend/
 │       ├── UploadPanel.tsx      # step 1 — audio upload (drag & drop)
 │       ├── ManualPanel.tsx      # step 1 — chord library and manual progression
 │       ├── AnalyzingPanel.tsx   # loading state
-│       ├── AnalysisPanel.tsx    # step 2 — key, chords, suggestion
+│       ├── AnalysisPanel.tsx    # step 2 — key, chords, ranked continuations
+│       ├── ContinuationExplorer.tsx # expandable chord branches
 │       ├── ChatPanel.tsx        # step 3 — RAG conversation
 │       └── Icons.tsx            # SVG icons
 ```
@@ -81,9 +84,11 @@ The frontend uses these endpoints from `backend/src/musaic/api/`.
 
 | Function (`src/api/client.ts`) | Endpoint | Body / response |
 | --- | --- | --- |
-| `analyzeAudio(file)` | `POST /api/analyze` | multipart `file` → `Analysis` |
+| `analyzeAudio(file, filters, continuationLength)` | `POST /api/analyze` | Multipart `file` and prediction settings in the query → `Analysis` |
 | `loadChordCatalog(signal)` | `GET /api/chords` | Chord options and spellings |
-| `analyzeManual(progression, signal)` | `POST /api/analyze/manual` | `{ chords }` → `Analysis` |
+| `analyzeManual(progression, signal)` | `POST /api/analyze/manual` | `{ chords, filters, continuationLength }` → `Analysis` |
+| `refreshSuggestions(request, signal)` | `POST /api/analyze/suggest` | `{ analysis, filters, continuationLength }` → `Analysis` |
+| `exploreBranch(request, signal)` | `POST /api/analyze/explore` | `{ progression, prefix, filters }` → next branch choices |
 | `saveChordEdit(analysis, edit)` | `POST /api/analyze/correct` or `POST /api/analyze/insert` | Analysis and chord edit → `Analysis` |
 | `sendMessage(query, history, analysis, signal)` | `POST /api/chat` | `{ query, history, analysis }` → `{ response }` |
 

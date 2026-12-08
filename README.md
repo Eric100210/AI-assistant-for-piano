@@ -1,29 +1,12 @@
 # MusAIc
 
-MusAIc is an assistant for piano improvisation and composition. It suggests what
-you could play next from an audio recording or a progression you enter yourself.
-
-## Modes
-
-- **Audio.** Upload a recording. Basic Pitch transcribes the notes, and MusAIc
-  estimates the key and detects timed chord segments. You can listen to the
-  recording, correct a chord or insert a missed chord before, between or after
-  detected segments. Each edit updates the suggestions.
-- **Manual.** Search the chord library and select the chords in playing order.
-  The library uses ChordSeqAI's vocabulary and includes alternate spellings.
-  Click **Suggest next chords** to analyze the progression without timestamps.
-
-Both modes use a bundled ChordSeqAI Transformer through ONNX Runtime. It ranks up
-to three next chords from the final confirmed chord symbols. When a key can be
-estimated, MusAIc adds Roman-numeral degrees to the display and the chat context.
-
-The chat uses Ollama and Chroma to explain the suggestions, discuss the
-progression and offer playable variations. It can retrieve both the scale
-lessons and the example progressions in [the knowledge base](backend/data/rag_knowledge).
+MusAIc helps pianists decide what to play next. Start with a recording or enter a
+chord progression, then try one of the suggested continuations at the piano.
 
 ## Run locally
 
-Install the Python and frontend dependencies from the repository root.
+With Python 3.10+ and Node.js/npm available, install the dependencies from the
+repository root.
 
 ```bash
 make setup
@@ -32,23 +15,54 @@ make setup
 Run `make api` and `make web` in separate terminals, then open
 <http://localhost:5173>. Vite proxies `/api` to FastAPI on port 8000.
 
-### Configure the suggestions
+## Try a progression
 
-In Audio or Manual mode, choose a **Style**, a **Decade** or both before asking
-for suggestions. Leave both at **Any** to use `transformer_small.onnx`. A choice
-in either field selects `conditional_small.onnx`. After analyzing a recording,
-use **Update suggestions** to try new filters on the same chords.
+1. Choose **Audio recognition** or **Manual**. Set **Continuation length** to
+   the number of new chords you want, from **1** (the default) to **8**. You can
+   also choose a **Style**, a **Decade** or both.
+2. In **Audio recognition**, upload a piano recording (MP3, WAV, M4A, FLAC or
+   OGG, up to 25 MB). Basic Pitch transcribes the notes. MusAIc detects the
+   chords and estimates the key. Play the recording to check the detected
+   chords, then correct a chord or use **+** to insert a missed one.
+   In **Manual**, search the chord library, select chords in playing order and
+   click **Suggest next chords**. Try `C → Am → F` with the slider at **2**.
+3. In **Analysis**, MusAIc displays up to three ranked continuations, each
+   with the selected number of new chords. Open **Explore improvisation** and
+   expand a chord to try other paths. Use **Update suggestions** to change
+   the filters or the length for the same progression.
 
-The command line and API requests that omit filters can use server defaults.
+MusAIc adds Roman-numeral degrees when it can estimate the key. The manual
+library uses ChordSeqAI's chord vocabulary and includes alternate spellings.
+
+## How suggestions work
+
+Both modes run a bundled ChordSeqAI Transformer locally through ONNX Runtime.
+Leaving the filters at **Any** uses `transformer_small.onnx`. Choosing a style
+or decade uses `conditional_small.onnx`. The model starts from the final
+uninterrupted sequence of recognized or entered chords.
+
+The model scores all possible next chord tokens in one call. MusAIc keeps up to
+five choices per prefix, ranks the resulting sequences by the product of their
+conditional probabilities and carries forward the five highest-scoring
+sequences at each step (*beam search*). At length **2**, six model calls score
+up to 25 two-chord continuations. The three highest-ranked complete sequences
+appear in **Analysis**. The explorer reuses those calls and scores any other
+selected branch when you expand it, up to the length you requested.
+
+The CLI and API requests that omit filters can use server defaults.
 
 ```bash
 MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
 ```
 
-### Enable the theory chat
+## Enable the theory chat
 
-With Ollama running, pull the two chat dependencies and index the Markdown
-knowledge base.
+The optional chat discusses the chords and suggested continuations, explains
+their musical effect and offers playable variations. Chroma retrieves relevant
+scale lessons and example progressions, and Ollama uses them to answer the
+question. [Browse the knowledge base](backend/data/rag_knowledge)
+
+With Ollama running, pull the two chat dependencies and build the index.
 
 ```bash
 ollama pull llama3.2:3b
@@ -58,10 +72,10 @@ make ingest
 
 Run `make ingest` after changing the knowledge-base files.
 
-### Command line
+## Command line
 
 `musaic path/to/recording.mp3` analyzes a recording, prints the detected chords
-and suggestions, then opens the theory chat when it finds chords. Running
+and next-chord suggestions, then opens the theory chat when it finds chords. Running
 `musaic` without a path uses the sample recording.
 
 ## API
@@ -72,10 +86,11 @@ Interactive documentation is available at <http://localhost:8000/docs>.
 | --- | --- |
 | `GET /api/health` | Check API availability |
 | `GET /api/chords` | List chord options and their alternate spellings |
-| `GET /api/prediction-options` | List the styles and decades supported by the model |
+| `GET /api/prediction-options` | List the available styles, decades and maximum continuation length |
 | `POST /api/analyze` | Analyze an uploaded recording |
 | `POST /api/analyze/manual` | Analyze chord symbols in playing order |
-| `POST /api/analyze/suggest` | Recalculate suggestions for the same progression with new filters |
+| `POST /api/analyze/suggest` | Recalculate suggestions for the same progression with new settings |
+| `POST /api/analyze/explore` | Score the next choices on a selected branch |
 | `POST /api/analyze/correct` | Correct a detected audio chord and recalculate suggestions |
 | `POST /api/analyze/insert` | Insert a timed audio chord and recalculate suggestions |
 | `POST /api/chat` | Answer a theory question using the conversation history and analysis |

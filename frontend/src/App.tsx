@@ -33,6 +33,7 @@ export default function App(): JSX.Element {
   const [mode, setMode] = useState<InputMode | null>(null);
   const [manualChords, setManualChords] = useState<string[]>([]);
   const [filters, setFilters] = useState<PredictionFilters>({ genre: null, decade: null });
+  const [continuationLength, setContinuationLength] = useState(1);
   const [result, setResult] = useState<{ analysis: Analysis; file?: File } | null>(null);
   const analysis = result?.analysis;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -93,14 +94,18 @@ export default function App(): JSX.Element {
     }
   }
 
-  const filtersChanged = (
+  const predictionSettingsChanged = (
     filters.genre !== (analysis?.filters?.genre ?? null)
     || filters.decade !== (analysis?.filters?.decade ?? null)
+    || continuationLength !== analysis?.continuationLength
   );
 
-  function applyAudioFilters(): void {
-    if (!result?.file || isEditingChord || pendingAnalysis.current) return;
-    void runAnalysis((signal) => refreshSuggestions({ analysis: result.analysis, filters }, signal), result.file, true);
+  function applyPredictionSettings(): void {
+    if (!result || isEditingChord || pendingAnalysis.current) return;
+    void runAnalysis(
+      (signal) => refreshSuggestions({ analysis: result.analysis, filters, continuationLength }, signal),
+      result.file, true,
+    );
   }
 
   async function handleSend(query: string): Promise<void> {
@@ -197,14 +202,18 @@ export default function App(): JSX.Element {
         {mode && (
           <PredictionControls
             filters={filters}
+            length={continuationLength}
             disabled={isAnalyzing || isEditingChord}
             onChange={setFilters}
-            onApply={result?.file && filtersChanged ? applyAudioFilters : undefined}
+            onLengthChange={setContinuationLength}
+            onApply={result && predictionSettingsChanged ? applyPredictionSettings : undefined}
           />
         )}
         {mode === "audio" && (
           <UploadPanel
-            onFileSelected={(file) => { void runAnalysis((signal) => analyzeAudio(file, filters, signal), file); }}
+            onFileSelected={(file) => {
+              void runAnalysis((signal) => analyzeAudio(file, filters, continuationLength, signal), file);
+            }}
             selectedFileName={selectedFileName}
             isAnalyzing={isAnalyzing}
             onReset={handleReset}
@@ -217,14 +226,16 @@ export default function App(): JSX.Element {
               setManualChords(chords);
               if (result || error) handleReset();
             }}
-            onAnalyze={() => { void runAnalysis((signal) => analyzeManual({ chords: manualChords, filters }, signal)); }}
+            onAnalyze={() => {
+              void runAnalysis((signal) => analyzeManual({ chords: manualChords, filters, continuationLength }, signal));
+            }}
             isAnalyzing={isAnalyzing}
           />
         )}
 
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
 
-        {isAnalyzing ? <AnalyzingPanel manual={mode === "manual"} /> : null}
+        {isAnalyzing ? <AnalyzingPanel transcribing={mode === "audio" && !result} /> : null}
 
         {result ? (
           <div ref={workspaceRef} className={styles.workspace}>

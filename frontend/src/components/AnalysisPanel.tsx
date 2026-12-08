@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Analysis, ChordEdit, DetectedChord } from "../types";
+import { ContinuationExplorer } from "./ContinuationExplorer";
 import { Activity, Check, Copy, Sparkles } from "./Icons";
 import { Panel } from "./Panel";
 import styles from "./AnalysisPanel.module.css";
@@ -16,7 +17,7 @@ type TimedChord = DetectedChord & { start: number; end: number };
 
 /** Étape 2 — restitution de l'analyse : suggestion, accords, tonalité. */
 export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: AnalysisPanelProps): JSX.Element {
-  const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters } = analysis;
+  const { keyRoot, keyMode, keyStatus, alternativeKey, progression, suggestion, filters, continuationLength } = analysis;
   const appliedFilters = [filters?.genre, filters?.decade && `${filters.decade}s`].filter(Boolean).join(" · ");
   const timedChords = useMemo(() => progression.filter(
     (event): event is TimedChord => event.start !== null && event.end !== null,
@@ -172,25 +173,38 @@ export function AnalysisPanel({ analysis, file, onChordEdit, isUpdating }: Analy
         {/* ---------------------------- Suggestion ---------------------------- */}
         <div className={styles.block}>
           <div className={styles.blockHeading}>
-            <span className={styles.blockLabel}>Suggested next chord</span>
+            <span className={styles.blockLabel}>
+              {continuationLength === 1 ? "Suggested next chords" : `Suggested continuations · ${continuationLength} new chords`}
+            </span>
             {appliedFilters && <span className={styles.appliedFilters}>{appliedFilters}</span>}
           </div>
           <div className={styles.suggestion}>
-            {suggestion.candidates.length ? (
+            {suggestion.continuations.length ? (
               <ol className={styles.candidates}>
-                {suggestion.candidates.map((candidate) => (
-                  <li key={candidate.chord} className={styles.candidate}>
-                    <span><b>{candidate.chord}</b>{candidate.degree ? ` · ${candidate.degree}` : ""}</span>
+                {suggestion.continuations.map((sequence) => (
+                  <li key={JSON.stringify(sequence.map(({ chord }) => chord))} className={styles.candidate}>
+                    <div className={styles.sequence}>
+                      {sequence.map(({ chord, degree }, index) => (
+                        <span className={styles.sequenceStep} key={index}>
+                          {index > 0 && <span className={styles.sequenceArrow} aria-hidden="true">→</span>}
+                          <span><b>{chord}</b>{degree ? ` · ${degree}` : ""}</span>
+                        </span>
+                      ))}
+                    </div>
                   </li>
                 ))}
               </ol>
             ) : (
               <div className={styles.suggestionHead}>
                 <Sparkles width={16} height={16} />
-                <span>No suggested chord</span>
+                <span>No suggested continuation</span>
               </div>
             )}
             <p className={styles.rationale}>{suggestion.rationale}</p>
+            <ContinuationExplorer
+              key={JSON.stringify([progression.map(({ chord }) => chord), filters, continuationLength])}
+              analysis={analysis}
+            />
           </div>
         </div>
 

@@ -9,7 +9,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-from musaic.engine.chordseqai import PredictionFilters
+from musaic.engine.chordseqai import MAX_CONTINUATION_LENGTH, PredictionFilters
+
+ChordSymbol = Annotated[str, Field(min_length=1, max_length=32)]
+ContinuationLength = Annotated[int, Field(ge=1, le=MAX_CONTINUATION_LENGTH)]
 
 
 class ChordEvent(BaseModel):
@@ -28,11 +31,18 @@ class DetectedChord(BaseModel):
     end: float | None
 
 
+class PredictionBranch(BaseModel):
+    prefix: list[str]
+    choices: list[str]
+
+
 class Suggestion(BaseModel):
     """Ranked suggestions for the continuation of the progression."""
 
     candidates: list[ChordEvent]
     rationale: str
+    continuations: list[list[ChordEvent]] = Field(default_factory=list)
+    branches: list[PredictionBranch] = Field(default_factory=list)
 
 
 class Analysis(BaseModel):
@@ -46,11 +56,13 @@ class Analysis(BaseModel):
     progression: list[DetectedChord]
     suggestion: Suggestion
     filters: PredictionFilters | None = None
+    continuationLength: ContinuationLength = 1
 
 
 class PredictionOptions(BaseModel):
     genres: tuple[str, ...]
     decades: tuple[str, ...]
+    maxContinuationLength: int = MAX_CONTINUATION_LENGTH
 
 
 class PredictionRequest(BaseModel):
@@ -58,6 +70,13 @@ class PredictionRequest(BaseModel):
 
     analysis: Analysis
     filters: PredictionFilters
+    continuationLength: ContinuationLength | None = None
+
+
+class ExploreBranchRequest(BaseModel):
+    progression: list[str | None] = Field(min_length=1)
+    prefix: list[ChordSymbol] = Field(min_length=1, max_length=MAX_CONTINUATION_LENGTH - 1)
+    filters: PredictionFilters | None = None
 
 
 class ChordCorrection(BaseModel):
@@ -82,8 +101,9 @@ class ChordInsertion(BaseModel):
 class ManualProgression(BaseModel):
     """Chord symbols in playing order."""
 
-    chords: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(min_length=1)
+    chords: list[ChordSymbol] = Field(min_length=1)
     filters: PredictionFilters | None = None
+    continuationLength: ContinuationLength = 1
 
 
 class ChatMessage(BaseModel):

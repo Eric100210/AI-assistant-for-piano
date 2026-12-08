@@ -1,4 +1,4 @@
-"""Predict the next chord with ChordSeqAI's local ONNX exports."""
+"""Predict chord continuations with ChordSeqAI's local ONNX exports."""
 
 import ast
 import re
@@ -16,6 +16,8 @@ from musaic.engine.tonality import enharmonic_to_sharp, split_bass, split_chord
 
 CONTEXT_SIZE = 256
 SUGGESTION_COUNT = 3
+BEAM_WIDTH = 5
+MAX_CONTINUATION_LENGTH = 8
 
 # The conditional export uses the order defined in ChordSeqAI's src/data/conditions.ts.
 GENRES = (
@@ -35,6 +37,12 @@ SINGLE_NOTE = re.compile(r"[A-G]#?3")
 
 class ChordModelError(RuntimeError):
     """ChordSeqAI could not produce a prediction."""
+
+
+@dataclass(frozen=True)
+class ContinuationSearch:
+    sequences: list[tuple[str, ...]]
+    branches: dict[tuple[str, ...], tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -174,54 +182,129 @@ def _playable_label(labels: Sequence[str]) -> str | None:
 
 
 def predict_next_chords(
-    progression: Sequence[str | None], *, filters: PredictionFilters | None = None,
+    progression: Sequence[str | None],
+    *,
+    filters: PredictionFilters | None = None,
 ) -> list[str]:
-    """Rank distinct continuations of the last uninterrupted, encodable chords."""
+    """Return the best single-chord suggestions."""
+    return [
+        sequence[0]
+        for sequence in predict_continuations(progression, filters=filters).sequences
+    ]
+
+
+def predict_continuations(
+    progression: Sequence[str | None],
+    *,
+    length: int = 1,
+    filters: PredictionFilters | None = None,
+    prefix: Sequence[str] = (),
+) -> ContinuationSearch:
+    """Rank equally long continuations and retain the choices considered at each step."""
+    if not 1 <= length <= MAX_CONTINUATION_LENGTH:
+        raise ValueError(
+            f"Choose a continuation length from 1 to {MAX_CONTINUATION_LENGTH}."
+        )
     if not progression or progression[-1] is None:
-        return []
+        return ContinuationSearch([], {})
 
     try:
         vocabulary, chord_tokens = _vocabulary()
-        context: list[int] = []
-        for chord in reversed(progression):
-            token = _chord_token(chord, chord_tokens) if chord is not None else None
-            if token is None:
-                break
-            if not context or token != context[-1]:
-                context.append(token)
-            if len(context) == CONTEXT_SIZE - 1:
-                break
+        context = _encode_context(progression, chord_tokens)
         if not context:
-            return []
-
-        inputs = np.zeros((1, CONTEXT_SIZE), dtype=np.int64)
-        inputs[0, 0] = len(vocabulary)  # Start token follows the chord vocabulary.
-        inputs[0, 1:len(context) + 1] = context[::-1]
+            return ContinuationSearch([], {})
         style = _style(filters if filters is not None else configured_filters())
         session = _session(style is not None)
-        names = [entry.name for entry in session.get_inputs()]
-        feeds = {names[0]: inputs}
-        if style is not None:
-            feeds[names[1]] = style
-        output = session.run(None, feeds)[0]
-        if output.shape != (1, CONTEXT_SIZE, len(vocabulary) + 2):
-            raise ValueError("The ChordSeqAI model and vocabulary do not match.")
-    except (
-        OSError, SyntaxError, ValueError, ort_errors.Fail, ort_errors.InvalidArgument,
-        ort_errors.InvalidGraph, ort_errors.InvalidProtobuf, ort_errors.NoSuchFile,
-        ort_errors.NotImplemented, ort_errors.RuntimeException,
-    ) as error:
-        raise ChordModelError("ChordSeqAI could not load or run the chord model.") from error
+        prefix_tokens = []
+        for chord in prefix:
+            token = _chord_token(chord, chord_tokens)
+            if token is None:
+                raise ValueError(f"Unknown chord in the continuation: {chord!r}.")
+            prefix_tokens.append(token)
+        start = context + tuple(prefix_tokens)
+        beam: list[tuple[float, tuple[int, ...], tuple[str, ...]]] = [(0.0, start, ())]
+        branches: dict[tuple[str, ...], tuple[str, ...]] = {}
+        for _ in range(length):
+            extensions = []
+            for score, tokens, chords in beam:
+                choices = _rank_next(tokens, vocabulary, session, style)
+                branches[chords] = tuple(label for _, label, _ in choices)
+                extensions.extend(
+                    (score + log_probability, tokens + (token,), chords + (label,))
+                    for token, label, log_probability in choices
+                )
+            extensions.sort(key=lambda extension: extension[0], reverse=True)
+            beam = extensions[:BEAM_WIDTH]
 
-    # Rank chord tokens only and exclude an immediate repeat, as ChordSeqAI does.
-    logits = output[0, len(context), :len(vocabulary)]
-    candidates: list[str] = []
-    for token in np.argsort(-logits, kind="stable"):
-        if token == context[0] or not np.isfinite(logits[token]):
+        return ContinuationSearch(
+            [chords for _, _, chords in beam[:SUGGESTION_COUNT]], branches
+        )
+    except (
+        OSError,
+        SyntaxError,
+        ValueError,
+        ort_errors.Fail,
+        ort_errors.InvalidArgument,
+        ort_errors.InvalidGraph,
+        ort_errors.InvalidProtobuf,
+        ort_errors.NoSuchFile,
+        ort_errors.NotImplemented,
+        ort_errors.RuntimeException,
+    ) as error:
+        raise ChordModelError(
+            "ChordSeqAI could not load or run the chord model."
+        ) from error
+
+
+def _encode_context(
+    progression: Sequence[str | None], chord_tokens: dict[str, int]
+) -> tuple[int, ...]:
+    """Take the final uninterrupted, encodable chords, collapsing immediate repeats."""
+    context: list[int] = []
+    for chord in reversed(progression):
+        token = _chord_token(chord, chord_tokens) if chord is not None else None
+        if token is None:
+            break
+        if not context or token != context[-1]:
+            context.append(token)
+        if len(context) == CONTEXT_SIZE - 1:
+            break
+    return tuple(reversed(context))
+
+
+def _rank_next(
+    context: tuple[int, ...],
+    vocabulary: dict[int, list[str]],
+    session: ort.InferenceSession,
+    style: np.ndarray | None,
+) -> list[tuple[int, str, float]]:
+    context = context[-(CONTEXT_SIZE - 1) :]
+    inputs = np.zeros((1, CONTEXT_SIZE), dtype=np.int64)
+    inputs[0, 0] = len(vocabulary)  # Start token follows the chord vocabulary.
+    inputs[0, 1 : len(context) + 1] = context
+    names = [entry.name for entry in session.get_inputs()]
+    feeds = {names[0]: inputs}
+    if style is not None:
+        feeds[names[1]] = style
+    output = session.run(None, feeds)[0]
+    if output.shape != (1, CONTEXT_SIZE, len(vocabulary) + 2):
+        raise ValueError("The ChordSeqAI model and vocabulary do not match.")
+
+    # Normalize over chord tokens and accumulate log probabilities across steps.
+    logits = output[0, len(context), : len(vocabulary)].astype(np.float64)
+    finite = np.isfinite(logits)
+    if not finite.any():
+        return []
+    logits[~finite] = -np.inf
+    log_total = np.logaddexp.reduce(logits)
+    candidates = []
+    for index in np.argsort(-logits, kind="stable"):
+        token = int(index)
+        if token == context[-1] or not finite[token]:
             continue
         label = _playable_label(vocabulary[token])
         if label is not None:
-            candidates.append(label)
-        if len(candidates) == SUGGESTION_COUNT:
+            candidates.append((token, label, float(logits[token] - log_total)))
+        if len(candidates) == BEAM_WIDTH:
             break
     return candidates

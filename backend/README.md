@@ -8,7 +8,7 @@ ChordSeqAI suggestions and theory chat through FastAPI.
 - **Python ≥ 3.10**, `setuptools` packaging (`src/` layout)
 - **FastAPI** + **uvicorn** for the HTTP layer
 - **Basic Pitch** for audio transcription and **pychord** for chord symbols
-- **ONNX Runtime** / **ChordSeqAI** for next-chord suggestions
+- **ONNX Runtime** / **ChordSeqAI** for chord continuations
 - **LangChain** + **Chroma** + **Ollama** for the RAG
 
 ## Getting started
@@ -41,8 +41,10 @@ can use these defaults.
 MUSAIC_CHORD_GENRE=jazz MUSAIC_CHORD_DECADE=1990 make api
 ```
 
-Decades run from 1950 through 2020. The outputs are ranked suggestions based on
-the final confirmed chord sequence. [ChordSeqAI model documentation](https://chordseqai.com/wiki/technical/models)
+Decades run from 1950 through 2020. Analysis returns up to three ranked
+continuations of `continuationLength` new chords (1–8), plus the branches
+scored during the search. `POST /api/analyze/explore` scores the next choices
+after a selected prefix with the same model filters. [ChordSeqAI model documentation](https://chordseqai.com/wiki/technical/models)
 
 ## Useful commands
 

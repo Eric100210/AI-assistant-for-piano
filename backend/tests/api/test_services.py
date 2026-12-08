@@ -16,12 +16,12 @@ def test_parse_key() -> None:
 
 
 def test_analyze_audio_preserves_chord_timing(monkeypatch: pytest.MonkeyPatch) -> None:
-    def analyze_recording(path: Path, *, filters=None) -> RecordingAnalysis:
+    def analyze_recording(path: Path, *, filters=None, length=1) -> RecordingAnalysis:
         assert path == Path("recording.wav")
         return RecordingAnalysis(
             key="Am",
             progression=[DetectedChord("Am", "i", 0.2, 1.7)],
-            suggestions=[ChordSuggestion("E", "V")],
+            continuations=[[ChordSuggestion("E", "V")]],
         )
 
     monkeypatch.setattr(services, "analyze_recording", analyze_recording)

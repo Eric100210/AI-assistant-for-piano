@@ -20,7 +20,7 @@ def chat(payload: ChatRequest) -> ChatResponse:
     context = None
     if (analysis := payload.analysis) is not None:
         context = RecordingContext(
-            summary=analysis.model_dump_json(exclude={"fileName"}),
+            summary=analysis.model_dump_json(exclude={"fileName": True, "suggestion": {"branches"}}),
             key_mode=analysis.keyMode,
             key_root=analysis.keyRoot,
         )

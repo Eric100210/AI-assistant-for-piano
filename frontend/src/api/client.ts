@@ -1,5 +1,6 @@
 import type {
-  Analysis, ChatMessage, ChordEdit, ManualProgression, PredictionFilters, PredictionOptions, PredictionRequest,
+  Analysis, ChatMessage, ChordEdit, ExploreBranchRequest, ManualProgression,
+  PredictionBranch, PredictionFilters, PredictionOptions, PredictionRequest,
 } from "../types";
 
 // =============================================================================
@@ -34,14 +35,18 @@ async function errorMessage(res: Response): Promise<string> {
 }
 
 /** Analyse un fichier audio et renvoie le résultat (tonalité, accords, suite). */
-export async function analyzeAudio(file: File, filters: PredictionFilters, signal?: AbortSignal): Promise<Analysis> {
+export async function analyzeAudio(
+  file: File, filters: PredictionFilters, continuationLength: number, signal?: AbortSignal,
+): Promise<Analysis> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error("Audio files must be 25 MB or smaller.");
   }
 
   const form = new FormData();
   form.append("file", file);
-  const query = new URLSearchParams({ genre: filters.genre ?? "", decade: filters.decade ?? "" });
+  const query = new URLSearchParams({
+    genre: filters.genre ?? "", decade: filters.decade ?? "", continuationLength: String(continuationLength),
+  });
 
   let res: Response;
   try {
@@ -88,6 +93,17 @@ export async function refreshSuggestions(request: PredictionRequest, signal: Abo
   });
   if (!res.ok) throw new Error(await errorMessage(res));
   return (await res.json()) as Analysis;
+}
+
+export async function exploreBranch(request: ExploreBranchRequest, signal: AbortSignal): Promise<PredictionBranch> {
+  const res = await fetch(`${API_BASE}/analyze/explore`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res));
+  return (await res.json()) as PredictionBranch;
 }
 
 export async function saveChordEdit(analysis: Analysis, edit: ChordEdit): Promise<Analysis> {

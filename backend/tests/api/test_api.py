@@ -61,6 +61,41 @@ def test_manual_analysis_rejects_empty_or_unknown_chords(chords: list[str]) -> N
     assert response.status_code == 422
 
 
+def test_manual_continuations_and_lazy_exploration_use_the_same_context() -> None:
+    chords = ["C", "Am", "F"]
+    filters = {"genre": "jazz", "decade": "1990"}
+    response = client.post("/api/analyze/manual", json={
+        "chords": chords, "filters": filters, "continuationLength": 8,
+    })
+    assert response.status_code == 200
+    analysis = response.json()
+    assert analysis["continuationLength"] == 8
+    suggestion = analysis["suggestion"]
+    assert [len(sequence) for sequence in suggestion["continuations"]] == [8, 8, 8]
+    branches = {tuple(branch["prefix"]): branch["choices"] for branch in suggestion["branches"]}
+    assert len(branches) == 36
+    # Pick a valid path that the beam discarded before scoring its next chord.
+    prefix = next(
+        [*path, chord] for path, choices in branches.items() if len(path) == 1
+        for chord in choices if (*path, chord) not in branches
+    )
+    response = client.post("/api/analyze/explore", json={
+        "progression": chords, "prefix": prefix, "filters": filters,
+    })
+    assert response.status_code == 200
+    explored = response.json()
+    assert explored["prefix"] == prefix
+    assert len(explored["choices"]) == 5
+    direct = client.post("/api/analyze/manual", json={"chords": chords + prefix, "filters": filters})
+    assert explored["choices"] == direct.json()["suggestion"]["branches"][0]["choices"]
+
+
+@pytest.mark.parametrize("length", [0, 9])
+def test_manual_analysis_validates_continuation_length(length: int) -> None:
+    response = client.post("/api/analyze/manual", json={"chords": ["C"], "continuationLength": length})
+    assert response.status_code == 422
+
+
 def test_manual_filters_use_the_model_options_and_override_server_defaults(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -132,9 +167,20 @@ def test_audio_filters_can_be_changed_without_retranscribing_and_survive_edits(
     assert styled["progression"] == plain["progression"]
     assert styled["suggestion"]["candidates"] != plain["suggestion"]["candidates"]
 
-    corrected = client.post("/api/analyze/correct", json={"analysis": styled, "index": 2, "chord": "F/A"})
+    longer = client.post("/api/analyze/suggest", json={
+        "analysis": styled, "filters": filters, "continuationLength": 2,
+    })
+    assert longer.status_code == 200
+    updated = longer.json()
+    assert updated["continuationLength"] == 2
+    assert updated["progression"] == plain["progression"]
+    assert [len(sequence) for sequence in updated["suggestion"]["continuations"]] == [2, 2, 2]
+
+    corrected = client.post("/api/analyze/correct", json={"analysis": updated, "index": 2, "chord": "F/A"})
     assert corrected.status_code == 200
     assert corrected.json()["filters"] == filters
+    assert corrected.json()["continuationLength"] == 2
+    assert [len(sequence) for sequence in corrected.json()["suggestion"]["continuations"]] == [2, 2, 2]
     assert len(transcriptions) == 1
 
 
@@ -315,12 +361,13 @@ def test_insert_chord_keeps_segments_in_order_and_recomputes_analysis(
     analyzed_progression: dict, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from musaic import pipeline
+    from musaic.engine.chordseqai import ContinuationSearch
 
-    def predict(chords: list[str], *, filters) -> list[str]:
+    def predict(chords: list[str], *, filters, length: int) -> ContinuationSearch:
         assert chords == [chord for chord, _, _ in expected]
-        return ["G"]
+        return ContinuationSearch([("G",)], {(): ("G",)})
 
-    monkeypatch.setattr(pipeline, "predict_next_chords", predict)
+    monkeypatch.setattr(pipeline, "predict_continuations", predict)
     response = client.post("/api/analyze/insert", json={
         "analysis": analyzed_progression,
         "index": index,
