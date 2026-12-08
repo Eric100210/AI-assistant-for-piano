@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ChordAudio } from "./chordAudio";
-import { correctCount, targetLabel, type Outcome, type Session } from "./progress";
+import { correctCount, recommend, targetLabel, topicScores, type Outcome, type Session } from "./progress";
 import {
   buildScale, createQuestions, modeIds, modes, qualities, questionCount, topicInfo, triadNotes,
   type Direction, type Mode, type Question, type TestTarget,
@@ -21,13 +21,14 @@ interface Attempt {
 
 interface PracticeProps {
   active: boolean;
+  sessions: Session[];
   onComplete: (session: Session) => void;
 }
 
 const stepNames = ["", "1/2", "1", "1 1/2"];
 const minorModes = ["natural", "harmonic", "melodic"] as const;
 
-export function Practice({ active, onComplete }: PracticeProps): JSX.Element {
+export function Practice({ active, sessions, onComplete }: PracticeProps): JSX.Element {
   const [mode, setMode] = useState<Mode>("major");
   const [tonic, setTonic] = useState(modes.major.example);
   const [direction, setDirection] = useState<Direction>("ascending");
@@ -48,6 +49,7 @@ export function Practice({ active, onComplete }: PracticeProps): JSX.Element {
   const question = attempt?.questions[attempt.index];
   const response = attempt?.responses[attempt.index];
   const finished = attempt !== undefined && attempt.index === attempt.questions.length;
+  const { review, fallback } = recommend(topicScores(sessions));
 
   function stopAudio(): void {
     audioRequest.current += 1;
@@ -276,6 +278,33 @@ export function Practice({ active, onComplete }: PracticeProps): JSX.Element {
           <button type="button" onClick={() => start("theory")}>Theory only</button>
         </div>
       </section>
+      {(review.length > 0 || fallback !== "mixed") && (
+        <section className={styles.card} aria-labelledby="practice-recommendations">
+          <h2 id="practice-recommendations">Recommended practice</h2>
+          {review.length > 0 ? (
+            <ul className={styles.rows}>
+              {review.map(({ topic, correct, total }) => (
+                <li key={topic}>
+                  <div>
+                    <strong>{topicInfo[topic].label}</strong>
+                    <p>{correct}/{total} correct in recent questions</p>
+                  </div>
+                  <div className={styles.actions}>
+                    <button type="button" onClick={() => openReference(topicInfo[topic].mode ?? "ear")}>Review guide</button>
+                    <button type="button" className={styles.primary} onClick={() => start(topic)}>Start test</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : fallback !== "mixed" && (
+            <div className={styles.actions}>
+              <span>Least practiced · {topicInfo[fallback].label}</span>
+              <button type="button" className={styles.primary} onClick={() => start(fallback)}>Start test</button>
+            </div>
+          )}
+        </section>
+      )}
+
       <section ref={reference} tabIndex={-1} className={styles.card} aria-labelledby="reference-title">
         <h2 id="reference-title">Study guides</h2>
         <div className={styles.actions} role="group" aria-label="Study guide type">

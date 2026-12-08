@@ -307,7 +307,7 @@ export default function App(): JSX.Element {
           )}
         </div>
         <div data-page="practice" hidden={page !== "practice"}>
-          <Practice active={page === "practice"} onComplete={practice.saveSession} />
+          <Practice active={page === "practice"} sessions={practice.data.sessions} onComplete={practice.saveSession} />
         </div>
         <div data-page="profile" hidden={page !== "profile"}>
           <ProfilePage

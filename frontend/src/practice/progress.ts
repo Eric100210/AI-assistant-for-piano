@@ -42,6 +42,16 @@ export function topicScores(sessions: Session[]): TopicScore[] {
   });
 }
 
+export function recommend(scores: TopicScore[]) {
+  const eligible = scores.filter(({ total }) => total >= 5);
+  const review = eligible
+    .filter(({ correct, total }) => correct / total < 0.7)
+    .sort((a, b) => a.correct / a.total - b.correct / b.total)
+    .slice(0, 3);
+  const leastPracticed = [...scores].sort((a, b) => a.lifetimeTotal - b.lifetimeTotal)[0];
+  return { review, fallback: eligible.length ? leastPracticed.topic : "mixed" } as const;
+}
+
 export function targetLabel(target: TestTarget): string {
   if (target === "mixed") return "Mixed test";
   if (target === "theory") return "Theory test";
