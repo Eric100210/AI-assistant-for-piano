@@ -380,6 +380,11 @@ export default function App(): JSX.Element {
           (<a href="https://github.com/PetrIvan/chord-seq-ai-app/blob/main/LICENSE.txt">MIT License</a>)
         </span>
         <a href="https://www.llama.com/llama3_2/license/">Built with Llama</a>
+        <span>
+          Piano{" "}
+          <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander by Alexander Holm</a>
+          {" "}(<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>)
+        </span>
       </footer>
     </div>
   );

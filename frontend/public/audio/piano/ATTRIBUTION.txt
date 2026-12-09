@@ -1,0 +1,10 @@
+Salamander Grand Piano V3
+Yamaha C5 recordings by Alexander Holm
+Creative Commons Attribution 3.0 Unported: https://creativecommons.org/licenses/by/3.0/
+
+Original collection: https://github.com/sfzinstruments/SalamanderGrandPiano
+MP3 edition: https://github.com/Tonejs/audio/tree/master/salamander
+
+MusAIc bundles seven recordings from the MP3 edition unchanged. Practice uses
+the start of each recording, with a short fade and small pitch shifts to play
+the notes between samples.

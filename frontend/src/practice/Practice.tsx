@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { ChordAudio } from "./chordAudio";
+import { ChordAudio, chordDurationSeconds } from "./chordAudio";
 import { correctCount, recommend, targetLabel, topicScores, type Outcome, type Session } from "./progress";
 import {
   buildScale, createQuestions, modeIds, modes, qualities, questionCount, topicInfo, triadNotes,
@@ -104,7 +104,7 @@ export function Practice({ active, sessions, onComplete }: PracticeProps): JSX.E
         setPlayingQuestion(current.id);
         window.setTimeout(() => {
           if (request === audioRequest.current) setPlayingQuestion(undefined);
-        }, 1000);
+        }, chordDurationSeconds * 1000);
       }
     } catch {
       if (request === audioRequest.current) setAudioError(true);
