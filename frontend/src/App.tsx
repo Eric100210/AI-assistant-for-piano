@@ -375,8 +375,11 @@ export default function App(): JSX.Element {
 
       <footer className={styles.footer}>
         <span>MusAIc</span>
-        <span className={styles.footerDot} />
-        <span>ericdesaintchamas@gmail.com</span>
+        <span>
+          ChordSeqAI © 2023 Student Trainee Center{" "}
+          (<a href="https://github.com/PetrIvan/chord-seq-ai-app/blob/main/LICENSE.txt">MIT License</a>)
+        </span>
+        <a href="https://www.llama.com/llama3_2/license/">Built with Llama</a>
       </footer>
     </div>
   );
