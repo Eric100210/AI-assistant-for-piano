@@ -37,7 +37,7 @@ export function PredictionControls({
 
   return (
     <fieldset className={styles.filters} disabled={disabled}>
-      <legend>Prediction settings</legend>
+      <legend>Suggestion settings</legend>
       <div className={styles.controls}>
         <label>
           <span>Style</span>

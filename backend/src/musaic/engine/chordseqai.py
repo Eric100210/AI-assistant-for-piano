@@ -18,18 +18,44 @@ CONTEXT_SIZE = 256
 SUGGESTION_COUNT = 3
 BEAM_WIDTH = 5
 MAX_CONTINUATION_LENGTH = 8
+CONDITIONAL_MODEL = "conditional_large.onnx"
+TRANSFORMER_MODEL = "transformer_small.onnx"
 
 # The conditional export uses the order defined in ChordSeqAI's src/data/conditions.ts.
 GENRES = (
-    "rock", "folk", "pop", "soundtrack", "r&b, funk & soul", "country", "jazz",
-    "experimental", "religious music", "reggae & ska", "hip hop", "electronic",
-    "comedy", "metal", "blues", "world music", "disco", "classical", "new age",
+    "rock",
+    "folk",
+    "pop",
+    "soundtrack",
+    "r&b, funk & soul",
+    "country",
+    "jazz",
+    "experimental",
+    "religious music",
+    "reggae & ska",
+    "hip hop",
+    "electronic",
+    "comedy",
+    "metal",
+    "blues",
+    "world music",
+    "disco",
+    "classical",
+    "new age",
     "darkwave",
 )
 DECADES = tuple(str(year) for year in range(1950, 2030, 10))
 QUALITY_ALIASES = {
-    "maj": "", "M": "", "min": "m", "-": "m", "M7": "maj7",
-    "m7b5": "m7-5", "sus": "sus4", "°": "dim", "°7": "dim7", "69": "6/9",
+    "maj": "",
+    "M": "",
+    "min": "m",
+    "-": "m",
+    "M7": "maj7",
+    "m7b5": "m7-5",
+    "sus": "sus4",
+    "°": "dim",
+    "°7": "dim7",
+    "69": "6/9",
 }
 FLAT_SPELLINGS = {"A#": "Bb", "C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab"}
 SINGLE_NOTE = re.compile(r"[A-G]#?3")
@@ -65,7 +91,9 @@ def configured_filters() -> PredictionFilters:
     try:
         return PredictionFilters(CHORDSEQAI_GENRE, CHORDSEQAI_DECADE)
     except ValueError as error:
-        raise ChordModelError("Check MUSAIC_CHORD_GENRE and MUSAIC_CHORD_DECADE.") from error
+        raise ChordModelError(
+            "Check MUSAIC_CHORD_GENRE and MUSAIC_CHORD_DECADE."
+        ) from error
 
 
 @lru_cache(maxsize=1)
@@ -85,7 +113,7 @@ def _vocabulary() -> tuple[dict[int, list[str]], dict[str, int]]:
 
 @lru_cache(maxsize=2)
 def _session(conditional: bool) -> ort.InferenceSession:
-    filename = "conditional_small.onnx" if conditional else "transformer_small.onnx"
+    filename = CONDITIONAL_MODEL if conditional else TRANSFORMER_MODEL
     options = ort.SessionOptions()
     options.intra_op_num_threads = 1
     return ort.InferenceSession(
@@ -118,7 +146,11 @@ def chord_catalog() -> tuple[tuple[str, ...], ...]:
     def chord_order(group: tuple[str, ...]) -> tuple[int, int, str]:
         root, _ = split_chord(group[0])
         pitch = enharmonic_to_sharp(root)
-        return (SEMIS.index(pitch) if pitch in SEMIS else len(SEMIS), len(group[0]), group[0])
+        return (
+            SEMIS.index(pitch) if pitch in SEMIS else len(SEMIS),
+            len(group[0]),
+            group[0],
+        )
 
     return tuple(sorted(groups, key=chord_order))
 
@@ -164,7 +196,9 @@ def _chord_token(chord: str, tokens: dict[str, int]) -> int | None:
     root = enharmonic_to_sharp(root)
     symbols = (f"{root}{quality}", f"{root}{QUALITY_ALIASES.get(quality, quality)}")
     for symbol in symbols:
-        inversion = f"{symbol}/{enharmonic_to_sharp(bass)}" if bass is not None else symbol
+        inversion = (
+            f"{symbol}/{enharmonic_to_sharp(bass)}" if bass is not None else symbol
+        )
         if inversion in tokens:
             return tokens[inversion]
     return next((tokens[symbol] for symbol in symbols if symbol in tokens), None)
@@ -260,7 +294,10 @@ def _trim_repeated_loop(chords: tuple[str, ...]) -> tuple[str, ...]:
     """Keep the prefix and first turn of the earliest consecutively repeated block."""
     for boundary in range(2, len(chords) - 1):
         for period in range(2, min(boundary, len(chords) - boundary) + 1):
-            if chords[boundary - period:boundary] == chords[boundary:boundary + period]:
+            if (
+                chords[boundary - period : boundary]
+                == chords[boundary : boundary + period]
+            ):
                 return chords[:boundary]
     return chords
 
